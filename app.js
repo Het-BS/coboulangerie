@@ -1634,82 +1634,58 @@ async function bewaarSnel() {
   if (gelukt) { el("snelveld").value = ""; toonSnel(); toonSuggesties(); }
 }
 
-// --- een gedachte naar het dagboek ---------------------------------------------------
+// --- een gedachte naar de inbox ------------------------------------------------------
 //
-// Het dagboek groeit alleen aan. De app schrijft daar maar één ding: een
-// gedachte onderaan "## Hersenspinsels" in de dagnotitie van vandaag,
-// letterlijk, met het uur erboven. Er wordt nooit een regel weggehaald of
-// veranderd, alleen regels tussengevoegd. Bestaat de notitie nog niet, dan
-// komt ze uit sjablonen/dag.md.
+// Een gedachte gaat niet meteen naar het dagboek: dicteren maakt fouten, en
+// een dagnotitie wordt nooit herschreven. Ze komt letterlijk onderaan
+// inbox/gedachten.md, onder een kop met de datum en het uur. Bij `verwerken`
+// kijkt Claude ze samen met hem na en zet ze daarna in de dagnotitie van die
+// dag, onder "## Hersenspinsels". De app voegt alleen toe aan het einde.
 
-function dagPad(d) {
-  const [jaar, maand] = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0")];
-  return `dagboek/${jaar}/${maand}/${iso(d)}.md`;
-}
+const GEDACHTEN = "inbox/gedachten.md";
+const GEDACHTEN_KOP = `# Gedachten uit de app
+
+Wat via de app binnenkwam, letterlijk zoals het getypt of gedicteerd werd. Nog
+niet nagekeken. Bij \`verwerken\` gaat elke gedachte, nagekeken met hem, naar
+de dagnotitie van die dag onder \`## Hersenspinsels\`, en verdwijnt ze hier.
+`;
 
 function uur(d) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-// Zet de gedachte achter de laatste regel met tekst in "## Hersenspinsels".
-// Ontbreekt die kop, dan komt hij erbij vlak voor de eerste andere "## ".
 function voegGedachteToe(markdown, moment, tekst) {
-  const regels = markdown.split("\n");
-  const blok = ["", `Via de app, ${moment}:`, "", ...tekst.replace(/\r\n?/g, "\n").replace(/^\s*\n|\s+$/g, "").split("\n")];
-  let kop = regels.findIndex((r) => /^## Hersenspinsels\s*$/.test(r));
-  if (kop === -1) {
-    let plek = regels.findIndex((r) => /^## /.test(r));
-    if (plek === -1) plek = regels.length;
-    const nieuw = ["## Hersenspinsels", ...blok, ""];
-    if (plek > 0 && regels[plek - 1].trim() !== "") nieuw.unshift("");
-    regels.splice(plek, 0, ...nieuw);
-    return regels.join("\n");
-  }
-  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} |^---\s*$/.test(r));
-  if (einde === -1) einde = regels.length;
-  let laatste = kop;
-  for (let i = kop + 1; i < einde; i++) if (regels[i].trim() !== "") laatste = i;
-  regels.splice(laatste + 1, 0, ...blok);
-  const na = laatste + 1 + blok.length;
-  if (na < regels.length && regels[na].trim() !== "") regels.splice(na, 0, "");
-  return regels.join("\n");
-}
-
-function uitSjabloon(sjabloon, d) {
-  return sjabloon.replace(/\{\{date:YYYY-MM-DD\}\}/g, iso(d));
+  const schoon = tekst.replace(/\r\n?/g, "\n").replace(/^\s*\n|\s+$/g, "");
+  return `${markdown.replace(/\s*$/, "")}\n\n## ${moment}\n\n${schoon}\n`;
 }
 
 async function schrijfGedachte(sleutel, d, tekst) {
-  const pad = dagPad(d);
-  const moment = uur(d);
+  const moment = `${iso(d)} ${uur(d)}`;
   for (let poging = 0; poging < 2; poging++) {
-    const lees = await fetch(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
-    let inhoud;
+    const lees = await fetch(`${apiUrl(GEDACHTEN)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
+    let inhoud = GEDACHTEN_KOP;
     let sha;
-    if (lees.status === 404) {
-      inhoud = uitSjabloon(await vraagGitHub("sjablonen/dag.md", sleutel), d);
-    } else if (lees.ok) {
+    if (lees.ok) {
       const bestand = await lees.json();
       inhoud = vanBase64(bestand.content);
       sha = bestand.sha;
-    } else {
-      throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
+    } else if (lees.status !== 404) {
+      throw new Error(`${GEDACHTEN} kon niet gelezen worden (${lees.status}).`);
     }
-    const nieuw = voegGedachteToe(inhoud, moment, tekst);
-    const schrijf = await fetch(apiUrl(pad), {
+    const schrijf = await fetch(apiUrl(GEDACHTEN), {
       method: "PUT",
       headers: koppen(sleutel),
-      body: JSON.stringify({ message: "Gedachte in het dagboek via de app", content: naarBase64(nieuw),
+      body: JSON.stringify({ message: "Gedachte in de inbox via de app", content: naarBase64(voegGedachteToe(inhoud, moment, tekst)),
         ...(sha ? { sha } : {}), branch: KLUIS.tak }),
     });
-    if (schrijf.ok) return pad;
+    if (schrijf.ok) return;
     if (schrijf.status === 409 || schrijf.status === 422) continue;
     if (schrijf.status === 403 || schrijf.status === 404) {
       throw new Error("De sleutel mag niet schrijven. Zet Contents op \"Read and write\" voor Copain.");
     }
     throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
   }
-  throw new Error("De dagnotitie veranderde net. Probeer opnieuw.");
+  throw new Error(`${GEDACHTEN} veranderde net. Probeer opnieuw.`);
 }
 
 const GEDACHTE_KLAD = "overzicht.gedachte";
@@ -1737,11 +1713,11 @@ async function bewaarGedachte() {
   meld("Bezig met bewaren…");
   try {
     const d = new Date();
-    const pad = await schrijfGedachte(sleutel, d, tekst);
+    await schrijfGedachte(sleutel, d, tekst);
     el("gedachte-tekst").value = "";
     try { localStorage.removeItem(GEDACHTE_KLAD); } catch { /* niets */ }
     sluitGedachte();
-    meld(`Gedachte bewaard in ${pad}, om ${uur(d)}.`);
+    meld(`Gedachte bewaard om ${uur(d)}. Ze wordt nagekeken bij het verwerken op de computer.`);
   } catch (fout) {
     meld(fout.message, true);
   } finally {

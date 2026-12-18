@@ -8,10 +8,9 @@ en gelden hier ook, vooral deze:
   commitberichten.
 - **De kluis blijft markdown en werkt zonder deze app.** De app past zich aan
   de notities aan, nooit andersom.
-- **Het dagboek groeit alleen aan.** De app herschrijft nooit een dagnotitie.
-  Ze voegt er maar één ding aan toe: een gedachte onderaan
-  `## Hersenspinsels` van vandaag, letterlijk, onder `Via de app, UU:MM:`.
-  Alleen regels tussenvoegen, nooit een regel weghalen of veranderen.
+- **Het dagboek groeit alleen aan.** De app schrijft nooit in een dagnotitie.
+  Een gedachte gaat naar `inbox/gedachten.md`; Claude kijkt ze daar met hem
+  na bij `verwerken` en zet ze pas dan in de dagnotitie.
 - **Geen gegevens uit de kluis in deze repo.** Ze is openbaar.
 - **Geen bibliotheken en geen bouwstap.** Drie bestanden die zo draaien.
 

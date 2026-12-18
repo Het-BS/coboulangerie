@@ -89,12 +89,13 @@ alleen code: de gegevens blijven in de kluis.
   Die bestanden worden pas gelezen als je op de afspraak tikt.
 
 - Een gedachte vastleggen met "Gedachte" (✎ op de gsm) bovenaan. Ze komt
-  letterlijk onderaan `## Hersenspinsels` in de dagnotitie van vandaag, onder
-  `Via de app, UU:MM:`, zoals Claude dat doet met "Via gesprek met Claude".
-  Bestaat de dagnotitie nog niet, dan komt ze uit `sjablonen/dag.md`. Er wordt
-  alleen toegevoegd, nooit iets veranderd. Dicteren kan met de microfoon van
-  het toetsenbord. Wat je typt blijft op het toestel bewaard tot het
-  weggeschreven is.
+  letterlijk onderaan `inbox/gedachten.md`, onder `## JJJJ-MM-DD UU:MM`. Daar
+  blijft ze tot `verwerken` op de computer: Claude legt ze voor, wijst aan wat
+  verkeerd verstaan lijkt, en zet ze na zijn bevestiging in de dagnotitie van
+  die dag onder `## Hersenspinsels`. Zo komt er geen dicteerfout in het
+  dagboek, dat nooit herschreven wordt. Dicteren kan met de microfoon van het
+  toetsenbord. Wat je typt blijft op het toestel bewaard tot het weggeschreven
+  is.
 
 `dossiers/` en `paesmans/` hebben geen vinkjes; daar valt nog niets te lezen.
 
