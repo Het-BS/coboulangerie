@@ -21,7 +21,17 @@ const stand = {
   persoon: "alle",
   maand: null, // Date op de eerste van de maand
   gekozenDag: null, // "JJJJ-MM-DD"
+  mensen: new Set(),
 };
+
+// Na het schrijven: de taken opnieuw lezen uit de tekst die net weggeschreven is.
+function vervangTaken(markdown) {
+  stand.items = [...leesLijst(markdown, "taak", stand.mensen), ...stand.items.filter((i) => i.bron !== "taak")];
+}
+
+function zoekTaak(regelnummer) {
+  return stand.items.findIndex((i) => i.bron === "taak" && i.regelnummer === regelnummer);
+}
 
 // --- sleutel op dit toestel ---------------------------------------------
 
@@ -129,6 +139,16 @@ async function wijzigBestand(pad, sleutel, bericht, wijzig) {
   throw new Error(`${pad} veranderde net. Vernieuw en probeer opnieuw.`);
 }
 
+// Een notitie onder een taak: een ingesprongen opsomming die begint met
+// "Notitie" en een datum. Wat er dieper onder ingesprongen staat, hoort erbij.
+const NOTITIE = /^\s+- Notitie (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?), via de app: ?(.*)$/;
+
+// Waar de tekst van de taak ophoudt en de notities beginnen.
+function eindeTaaktekst(regels, begin, einde) {
+  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i])) return i;
+  return einde;
+}
+
 // Zoekt het blok van een taak: de eerste regel en de ingesprongen regels erna.
 // Eerst op het regelnummer van toen het gelezen werd; is het blad intussen
 // verschoven, dan op de tekst van de eerste regel, maar alleen als die uniek is.
@@ -151,15 +171,16 @@ function vinkAf(markdown, eersteRegel, regelnummer, datum) {
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
   regels[begin] = regels[begin].replace(/^- \[ \] /, "- [x] ");
   const teken = `✅ ${datum}`;
+  const tot = eindeTaaktekst(regels, begin, einde);
   const plek = [/\[cat::/, /\[due::/].map((patroon) => {
-    for (let i = begin; i < einde; i++) if (patroon.test(regels[i])) return [i, patroon];
+    for (let i = begin; i < tot; i++) if (patroon.test(regels[i])) return [i, patroon];
     return null;
   }).find(Boolean);
   if (plek) {
     const [i, patroon] = plek;
     regels[i] = regels[i].replace(patroon, (gevonden) => `${teken} ${gevonden}`);
   } else {
-    regels[einde - 1] = regels[einde - 1].replace(/\s*$/, ` ${teken}`);
+    regels[tot - 1] = regels[tot - 1].replace(/\s*$/, ` ${teken}`);
   }
   return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
 }
@@ -168,10 +189,21 @@ function maakOngedaan(markdown, eersteRegel, regelnummer) {
   const regels = markdown.split("\n");
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
   regels[begin] = regels[begin].replace(/^- \[[xX]\] /, "- [ ] ");
-  for (let i = begin; i < einde; i++) {
+  for (let i = begin; i < eindeTaaktekst(regels, begin, einde); i++) {
     const zonder = regels[i].replace(/ ?✅ \d{4}-\d{2}-\d{2}/, "");
     if (zonder !== regels[i]) { regels[i] = zonder; break; }
   }
+  return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+}
+
+// Voegt een notitie toe onderaan het blok van de taak, letterlijk zoals hij
+// getypt werd. Lege regels vallen weg: die zouden het blok afbreken.
+function voegNotitieToe(markdown, eersteRegel, regelnummer, moment, tekst) {
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  const [eerste, ...rest] = tekst.split(/\r?\n/).filter((r) => r.trim() !== "");
+  const nieuw = [`      - Notitie ${moment}, via de app: ${eerste}`, ...rest.map((r) => `        ${r}`)];
+  regels.splice(einde, 0, ...nieuw);
   return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
 }
 
@@ -187,8 +219,14 @@ function leesLijst(markdown, bron, mensen) {
   regels.forEach((regel, index) => {
     const begin = regel.match(/^- \[( |x|X)\] (.*)$/);
     if (begin) {
-      huidige = { regelnummer: index + 1, regel, af: begin[1] !== " ", delen: [begin[2].trim()] };
+      huidige = { regelnummer: index + 1, regel, af: begin[1] !== " ", delen: [begin[2].trim()], notities: [] };
       ruw.push(huidige);
+    } else if (huidige && NOTITIE.test(regel)) {
+      const [, moment, tekst] = regel.match(NOTITIE);
+      huidige.notities.push({ moment, tekst });
+    } else if (huidige && huidige.notities.length && /^\s{8,}\S/.test(regel)) {
+      const laatste = huidige.notities[huidige.notities.length - 1];
+      laatste.tekst += `\n${regel.trim()}`;
     } else if (huidige && /^\s+\S/.test(regel)) {
       huidige.delen.push(regel.trim());
     } else {
@@ -222,6 +260,7 @@ function leesLijst(markdown, bron, mensen) {
       termijn: termijn ? termijn[1] : null,
       categorie: categorie ? normaliseerCategorie(categorie[1]) : null,
       personen: personenIn(item.delen.join(" "), mensen),
+      notities: item.notities,
     };
   });
 }
@@ -474,6 +513,12 @@ function openDetail(index) {
   el("afvinken").hidden = i.bron !== "taak" || i.af;
   el("afvinken").disabled = false;
   el("afvinken").dataset.item = String(index);
+  const isTaak = i.bron === "taak" && !i.af;
+  el("notities-blok").hidden = !isTaak;
+  el("notitieknop").dataset.item = String(index);
+  el("notitielijst").innerHTML = (i.notities || []).map((n) =>
+    `<li><div class="soort">${ontsnap(n.moment)}</div><div>${opmaak(n.tekst).replace(/\n/g, "<br>")}</div></li>`).join("")
+    || `<li class="leeg">Nog geen notities.</li>`;
   el("detail").hidden = false;
   el("sluier").hidden = false;
 }
@@ -535,6 +580,7 @@ async function laad() {
     const mensen = new Set(
       map.filter((b) => b.name.endsWith(".md") && b.name !== "index.md").map((b) => b.name.slice(0, -3))
     );
+    stand.mensen = mensen;
     stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen)];
     if (!stand.maand) {
       const nu = vandaag();
@@ -549,9 +595,9 @@ async function laad() {
   }
 }
 
-// --- afvinken ------------------------------------------------------------------------
+// --- afvinken en notities ------------------------------------------------------------
 
-let ongedaan = null; // wat nodig is om de laatste afvinking terug te draaien
+let ongedaan = null; // { eersteRegel, regelnummer, onderwerp } van de laatste afvinking
 
 async function afvinken(index) {
   const item = stand.items[index];
@@ -561,14 +607,12 @@ async function afvinken(index) {
   meld("Bezig met afvinken…");
   try {
     let resultaat;
-    await wijzigBestand("taken.md", sleutel, "Taak afgevinkt via de app", (tekst) => {
+    const nieuw = await wijzigBestand("taken.md", sleutel, "Taak afgevinkt via de app", (tekst) => {
       resultaat = vinkAf(tekst, item.eersteRegel, item.regelnummer, iso(vandaag()));
       return resultaat.tekst;
     });
-    item.af = true;
-    item.eersteRegel = resultaat.eersteRegel;
-    item.regelnummer = resultaat.regelnummer;
-    ongedaan = item;
+    vervangTaken(nieuw);
+    ongedaan = { eersteRegel: resultaat.eersteRegel, regelnummer: resultaat.regelnummer, onderwerp: item.onderwerp };
     sluitDetail();
     toon();
     el("melding").classList.remove("fout");
@@ -581,24 +625,49 @@ async function afvinken(index) {
 }
 
 async function draaiTerug() {
-  const item = ongedaan;
+  const vorige = ongedaan;
   const sleutel = leesSleutel();
-  if (!item || !sleutel) return;
+  if (!vorige || !sleutel) return;
   ongedaan = null;
   meld("Bezig met terugzetten…");
   try {
-    let resultaat;
-    await wijzigBestand("taken.md", sleutel, "Afvinken via de app ongedaan gemaakt", (tekst) => {
-      resultaat = maakOngedaan(tekst, item.eersteRegel, item.regelnummer);
-      return resultaat.tekst;
-    });
-    item.af = false;
-    item.eersteRegel = resultaat.eersteRegel;
-    item.regelnummer = resultaat.regelnummer;
+    const nieuw = await wijzigBestand("taken.md", sleutel, "Afvinken via de app ongedaan gemaakt", (tekst) =>
+      maakOngedaan(tekst, vorige.eersteRegel, vorige.regelnummer).tekst);
+    vervangTaken(nieuw);
     toon();
-    meld(`Teruggezet: ${item.onderwerp}.`);
+    meld(`Teruggezet: ${vorige.onderwerp}.`);
   } catch (fout) {
     meld(fout.message, true);
+  }
+}
+
+function nu() {
+  const d = new Date();
+  return `${iso(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+async function bewaarNotitie(index) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  const tekst = el("notitieveld").value;
+  if (!item || !sleutel || !tekst.trim()) return;
+  el("notitieknop").disabled = true;
+  meld("Bezig met bewaren…");
+  try {
+    let resultaat;
+    const nieuw = await wijzigBestand("taken.md", sleutel, "Notitie bij een taak via de app", (inhoud) => {
+      resultaat = voegNotitieToe(inhoud, item.eersteRegel, item.regelnummer, nu(), tekst);
+      return resultaat.tekst;
+    });
+    vervangTaken(nieuw);
+    el("notitieveld").value = "";
+    toon();
+    openDetail(zoekTaak(resultaat.regelnummer));
+    meld("Notitie bewaard.");
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("notitieknop").disabled = false;
   }
 }
 
@@ -649,7 +718,7 @@ el("filters").addEventListener("change", (g) => {
 });
 
 document.addEventListener("click", (g) => {
-  if (g.target.closest("#afvinken")) return;
+  if (g.target.closest("#afvinken, #detail")) return;
   const item = g.target.closest("[data-item]");
   if (item) openDetail(Number(item.dataset.item));
 });
@@ -671,6 +740,10 @@ el("volgende").addEventListener("click", () => {
 });
 
 el("afvinken").addEventListener("click", () => afvinken(Number(el("afvinken").dataset.item)));
+el("notitieformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarNotitie(Number(el("notitieknop").dataset.item));
+});
 el("melding").addEventListener("click", (g) => {
   if (g.target.id === "ongedaan") draaiTerug();
 });

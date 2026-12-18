@@ -18,3 +18,8 @@ voor `[cat:: …]`; `sessie` in de kluis leest dat teken en haalt de taak weg.
 Een nieuwe taak krijgt verplicht een categorie (`[cat:: Paesmans]`, `BNS` of
 `Persoonlijk`), een einddatum en de herkomst
 "— JJJJ-MM-DD, eigen zeggen, via de app".
+
+Een notitie bij een taak komt als ingesprongen regel onderaan het blok van die
+taak: `      - Notitie JJJJ-MM-DD UU:MM, via de app: <letterlijk>`. Nooit
+samengevat of verbeterd; lege regels vallen weg, verdere regels springen dieper
+in.

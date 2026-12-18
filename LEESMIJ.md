@@ -16,6 +16,10 @@ alleen code: de gegevens blijven in de kluis.
   `- [x]`, met `✅ JJJJ-MM-DD` vlak voor `[cat:: …]`. De taak blijft daar staan
   tot `sessie` ze weghaalt; in de app verdwijnt ze meteen. "Ongedaan maken"
   draait het terug.
+- Een notitie bij een taak, vanuit het detailpaneel. Ze komt letterlijk als
+  ingesprongen regel onder die taak in `taken.md`:
+  `- Notitie JJJJ-MM-DD UU:MM, via de app: …`. Bij het weghalen van de taak
+  neemt `sessie` de notities mee naar de sessienotitie.
 
 Toevoegen en de andere bronnen komen later.
 

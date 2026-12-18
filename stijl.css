@@ -294,6 +294,16 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
 .detail h2 { font-size: 1.15rem; }
 .afvinken { margin: 4px 0 8px; }
 .afvinken:disabled { opacity: 0.6; cursor: wait; }
+.notitielijst { list-style: none; padding: 0; margin: 0 0 10px; }
+.notitielijst li { padding: 6px 0 6px 10px; border-left: 3px solid var(--accent); margin-bottom: 6px; white-space: normal; }
+.notitielijst li.leeg { border: 0; padding-left: 0; color: var(--zacht); font-size: 0.9rem; }
+.notitielijst .soort { font-size: 0.75rem; color: var(--zacht); }
+.notitieformulier { flex-direction: column; align-items: stretch; }
+.notitieformulier textarea {
+  font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--lijn); border-radius: 6px;
+  background: var(--vlak); color: var(--tekst); resize: vertical;
+}
+.notitieformulier .knop { align-self: flex-start; }
 #melding .knop-link { font-size: inherit; padding: 0; }
 .velden { display: grid; grid-template-columns: 7rem 1fr; gap: 6px 12px; margin: 12px 0; font-size: 0.9rem; }
 .velden dt { color: var(--zacht); }
