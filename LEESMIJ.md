@@ -1,0 +1,30 @@
+# Overzicht
+
+Een webapp die de kluis (de repo `Het-BS/Copain`) leest en toont wat er
+openstaat, op de gsm en op de computer. Hij draait op GitHub Pages en bevat
+alleen code: de gegevens blijven in de kluis.
+
+## Wat hij nu doet
+
+- `taken.md` lezen van `main` en de open taken tonen, gesorteerd op
+  einddatum.
+
+Afvinken, toevoegen, de agenda en de andere bronnen komen later.
+
+## Sleutel
+
+Elk toestel krijgt een eigen fijnmazige GitHub-sleutel, zodat je er één kunt
+intrekken zonder de andere te raken.
+
+1. GitHub → Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token.
+2. Repository access: alleen `Het-BS/Copain`.
+3. Permissions → Contents: *Read-only* (later *Read and write*, als afvinken
+   erbij komt).
+4. Plak de sleutel één keer in de app. Hij wordt alleen op dat toestel
+   bewaard, in de browser. "Sleutel vergeten op dit toestel" haalt hem weg.
+
+## Zo is hij gebouwd
+
+Drie bestanden, geen bouwstap, geen bibliotheken: `index.html`, `stijl.css`,
+`app.js`. Lokaal bekijken kan met `python3 -m http.server`.

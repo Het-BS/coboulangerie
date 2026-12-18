@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+  <title>Overzicht</title>
+  <link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+  <header>
+    <h1>Overzicht</h1>
+    <button id="vernieuwen" type="button" hidden>Vernieuwen</button>
+  </header>
+
+  <main>
+    <section id="sleutel" hidden>
+      <h2>Sleutel</h2>
+      <p>
+        Plak hier een fijnmazige GitHub-sleutel met leesrecht op de inhoud van
+        de kluis. Hij blijft alleen op dit toestel.
+      </p>
+      <form id="sleutelformulier">
+        <input id="sleutelveld" type="password" autocomplete="off"
+               placeholder="github_pat_…" required>
+        <button type="submit">Bewaren</button>
+      </form>
+    </section>
+
+    <p id="melding" role="status"></p>
+
+    <section id="taken" hidden>
+      <h2>Taken</h2>
+      <div id="takenlijst"></div>
+    </section>
+  </main>
+
+  <footer>
+    <button id="vergeten" type="button" hidden>Sleutel vergeten op dit toestel</button>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

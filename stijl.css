@@ -1,0 +1,103 @@
+:root {
+  --achtergrond: #f6f4ef;
+  --vlak: #ffffff;
+  --tekst: #1f1e1b;
+  --zacht: #6b675f;
+  --lijn: #e2ded5;
+  --accent: #2f5d8a;
+  --te-laat: #b3261e;
+  --vandaag: #a15c00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --achtergrond: #1b1a18;
+    --vlak: #252421;
+    --tekst: #ece9e2;
+    --zacht: #a29d93;
+    --lijn: #3a3833;
+    --accent: #8db4dc;
+    --te-laat: #f08a80;
+    --vandaag: #e8b058;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--achtergrond);
+  color: var(--tekst);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+header, main, footer {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 20px;
+}
+
+h1 { font-size: 1.5rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
+h3 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--zacht);
+  margin: 1.25rem 0 0.4rem;
+}
+
+button {
+  font: inherit;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--lijn);
+  border-radius: 8px;
+  background: var(--vlak);
+  color: var(--tekst);
+  cursor: pointer;
+}
+
+form { display: flex; gap: 8px; flex-wrap: wrap; }
+input {
+  flex: 1 1 14rem;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--lijn);
+  border-radius: 8px;
+  background: var(--vlak);
+  color: var(--tekst);
+}
+
+#melding { color: var(--zacht); min-height: 1.4em; }
+#melding.fout { color: var(--te-laat); }
+
+ul.lijst { list-style: none; margin: 0; padding: 0; }
+
+li.taak {
+  background: var(--vlak);
+  border: 1px solid var(--lijn);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 8px;
+}
+li.taak .tekst { overflow-wrap: anywhere; }
+li.taak .meta {
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--zacht);
+}
+li.taak .termijn { font-weight: 600; }
+li.taak.te-laat .termijn { color: var(--te-laat); }
+li.taak.vandaag .termijn { color: var(--vandaag); }
+
+details.herkomst summary { cursor: pointer; }
+details.herkomst p { margin: 0.3rem 0 0; }
+
+footer { padding-top: 2rem; padding-bottom: 2rem; }
+footer button { color: var(--zacht); font-size: 0.85rem; }
