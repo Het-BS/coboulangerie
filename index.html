@@ -2,42 +2,102 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16325c">
   <title>Overzicht</title>
   <link rel="stylesheet" href="stijl.css">
 </head>
 <body>
-  <header>
-    <h1>Overzicht</h1>
-    <button id="vernieuwen" type="button" hidden>Vernieuwen</button>
+  <header class="balk">
+    <div class="balk-binnen">
+      <span class="logo">Overzicht</span>
+      <nav class="tabs" id="tabs" hidden>
+        <a href="#taken" data-tab="taken">Taken</a>
+        <a href="#kalender" data-tab="kalender">Kalender</a>
+      </nav>
+      <button id="vernieuwen" class="knop-licht" type="button" hidden>Vernieuwen</button>
+    </div>
   </header>
 
   <main>
-    <section id="sleutel" hidden>
+    <section id="sleutel" class="kaart" hidden>
       <h2>Sleutel</h2>
       <p>
-        Plak hier een fijnmazige GitHub-sleutel met leesrecht op de inhoud van
+        Plak hier een fijnmazige GitHub-sleutel met toegang tot de inhoud van
         de kluis. Hij blijft alleen op dit toestel.
       </p>
       <form id="sleutelformulier">
         <input id="sleutelveld" type="password" autocomplete="off"
                placeholder="github_pat_…" required>
-        <button type="submit">Bewaren</button>
+        <button type="submit" class="knop">Bewaren</button>
       </form>
     </section>
 
     <p id="melding" role="status"></p>
 
-    <section id="taken" hidden>
-      <h2>Taken</h2>
-      <div id="takenlijst"></div>
+    <section id="tegels" class="tegels" hidden></section>
+
+    <section id="paneel-taken" hidden>
+      <div class="filters" id="filters"></div>
+      <div class="kaart lijstkaart">
+        <table class="tabel" id="tabel">
+          <thead>
+            <tr>
+              <th>Onderwerp</th>
+              <th class="kol-cat">Categorie</th>
+              <th class="kol-persoon">Persoon</th>
+              <th class="kol-datum">Einddatum</th>
+            </tr>
+          </thead>
+          <tbody id="rijen"></tbody>
+        </table>
+        <p id="leeg" class="leeg" hidden>Niets in deze selectie.</p>
+      </div>
+    </section>
+
+    <section id="paneel-kalender" hidden>
+      <div class="kalender-opzet">
+        <div class="kaart">
+          <div class="maandkop">
+            <button type="button" class="knop-rond" id="vorige" aria-label="Vorige maand">‹</button>
+            <h2 id="maandnaam"></h2>
+            <button type="button" class="knop-rond" id="volgende" aria-label="Volgende maand">›</button>
+          </div>
+          <div class="weekdagen"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span><span>za</span><span>zo</span></div>
+          <div class="maand" id="maand"></div>
+          <div class="legende">
+            <span><i class="stip afspraak"></i>afspraak</span>
+            <span><i class="stip termijn"></i>einddatum taak</span>
+          </div>
+        </div>
+        <div class="kaart">
+          <h2 id="dagtitel"></h2>
+          <ul class="daglijst" id="daglijst"></ul>
+        </div>
+      </div>
     </section>
   </main>
 
+  <aside id="detail" class="detail" hidden>
+    <div class="detail-kop">
+      <span id="detail-cat"></span>
+      <button type="button" class="knop-rond" id="detail-sluiten" aria-label="Sluiten">×</button>
+    </div>
+    <h2 id="detail-titel"></h2>
+    <dl class="velden">
+      <dt>Einddatum</dt><dd id="detail-datum"></dd>
+      <dt>Persoon</dt><dd id="detail-persoon"></dd>
+      <dt>Bron</dt><dd id="detail-bron"></dd>
+    </dl>
+    <h3>Volledige tekst</h3>
+    <p id="detail-tekst"></p>
+    <h3>Herkomst</h3>
+    <p id="detail-herkomst" class="zacht"></p>
+  </aside>
+  <div id="sluier" class="sluier" hidden></div>
+
   <footer>
-    <button id="vergeten" type="button" hidden>Sleutel vergeten op dit toestel</button>
+    <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
   <script src="app.js"></script>
