@@ -1,6 +1,6 @@
 // Overzicht van de kluis: leest taken.md, agenda.md en de lijst met mensen
 // uit de Copain-repo via de Contents-API van GitHub, en toont ze als
-// takenlijst en kalender. Voorlopig alleen lezen.
+// takenlijst en kalender. Een taak afvinken schrijft terug naar taken.md.
 
 const KLUIS = {
   eigenaar: "Het-BS",
@@ -78,6 +78,103 @@ async function vraagGitHub(pad, sleutel, soort) {
   return soort === "map" ? antwoord.json() : antwoord.text();
 }
 
+// --- schrijven in de kluis ---------------------------------------------------
+
+function naarBase64(tekst) {
+  let binair = "";
+  new TextEncoder().encode(tekst).forEach((b) => (binair += String.fromCharCode(b)));
+  return btoa(binair);
+}
+
+function vanBase64(base64) {
+  const binair = atob(base64.replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(binair, (t) => t.charCodeAt(0)));
+}
+
+function apiUrl(pad) {
+  return `https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}` +
+    `/contents/${pad.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+function koppen(sleutel) {
+  return {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${sleutel}`,
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+}
+
+// Leest het bestand vers, laat wijzig() de tekst aanpassen en schrijft het
+// terug op main. Is het intussen veranderd (iemand anders schreef, of
+// obsidian-git), dan één keer opnieuw vanaf de nieuwe versie.
+async function wijzigBestand(pad, sleutel, bericht, wijzig) {
+  for (let poging = 0; poging < 2; poging++) {
+    const lees = await fetch(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
+    if (!lees.ok) throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
+    const bestand = await lees.json();
+    const nieuw = wijzig(vanBase64(bestand.content));
+
+    const schrijf = await fetch(apiUrl(pad), {
+      method: "PUT",
+      headers: koppen(sleutel),
+      body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), sha: bestand.sha, branch: KLUIS.tak }),
+    });
+    if (schrijf.ok) return nieuw;
+    if (schrijf.status === 409 || schrijf.status === 422) continue;
+    if (schrijf.status === 403 || schrijf.status === 404) {
+      throw new Error("De sleutel mag niet schrijven. Zet Contents op \"Read and write\" voor Copain.");
+    }
+    throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
+  }
+  throw new Error(`${pad} veranderde net. Vernieuw en probeer opnieuw.`);
+}
+
+// Zoekt het blok van een taak: de eerste regel en de ingesprongen regels erna.
+// Eerst op het regelnummer van toen het gelezen werd; is het blad intussen
+// verschoven, dan op de tekst van de eerste regel, maar alleen als die uniek is.
+function zoekBlok(regels, eersteRegel, regelnummer) {
+  let begin = regels[regelnummer - 1] === eersteRegel ? regelnummer - 1 : -1;
+  if (begin === -1) {
+    const treffers = regels.map((r, i) => (r === eersteRegel ? i : -1)).filter((i) => i !== -1);
+    if (treffers.length !== 1) throw new Error("Die taak staat niet meer zo in taken.md. Vernieuw eerst.");
+    begin = treffers[0];
+  }
+  let einde = begin + 1;
+  while (einde < regels.length && /^\s+\S/.test(regels[einde])) einde++;
+  return [begin, einde];
+}
+
+// "- [ ]" wordt "- [x]", en vlak voor [cat:: …] komt "✅ JJJJ-MM-DD". Zo ziet
+// `sessie` dat de taak in de app afgewerkt is en haalt hij ze later weg.
+function vinkAf(markdown, eersteRegel, regelnummer, datum) {
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  regels[begin] = regels[begin].replace(/^- \[ \] /, "- [x] ");
+  const teken = `✅ ${datum}`;
+  const plek = [/\[cat::/, /\[due::/].map((patroon) => {
+    for (let i = begin; i < einde; i++) if (patroon.test(regels[i])) return [i, patroon];
+    return null;
+  }).find(Boolean);
+  if (plek) {
+    const [i, patroon] = plek;
+    regels[i] = regels[i].replace(patroon, (gevonden) => `${teken} ${gevonden}`);
+  } else {
+    regels[einde - 1] = regels[einde - 1].replace(/\s*$/, ` ${teken}`);
+  }
+  return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+}
+
+function maakOngedaan(markdown, eersteRegel, regelnummer) {
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  regels[begin] = regels[begin].replace(/^- \[[xX]\] /, "- [ ] ");
+  for (let i = begin; i < einde; i++) {
+    const zonder = regels[i].replace(/ ?✅ \d{4}-\d{2}-\d{2}/, "");
+    if (zonder !== regels[i]) { regels[i] = zonder; break; }
+  }
+  return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+}
+
 // --- notities lezen ------------------------------------------------------------
 
 // Een regel "- [ ] " zonder inspringing begint een item. De ingesprongen
@@ -90,7 +187,7 @@ function leesLijst(markdown, bron, mensen) {
   regels.forEach((regel, index) => {
     const begin = regel.match(/^- \[( |x|X)\] (.*)$/);
     if (begin) {
-      huidige = { regelnummer: index + 1, af: begin[1] !== " ", delen: [begin[2].trim()] };
+      huidige = { regelnummer: index + 1, regel, af: begin[1] !== " ", delen: [begin[2].trim()] };
       ruw.push(huidige);
     } else if (huidige && /^\s+\S/.test(regel)) {
       huidige.delen.push(regel.trim());
@@ -117,6 +214,7 @@ function leesLijst(markdown, bron, mensen) {
     return {
       bron,
       regelnummer: item.regelnummer,
+      eersteRegel: item.regel,
       af: item.af,
       tekst,
       onderwerp: onderwerpVan(tekst),
@@ -373,6 +471,9 @@ function openDetail(index) {
   el("detail-bron").textContent = `${i.bron === "taak" ? "taken.md" : "agenda.md"}, regel ${i.regelnummer}`;
   el("detail-tekst").innerHTML = opmaak(i.tekst);
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
+  el("afvinken").hidden = i.bron !== "taak" || i.af;
+  el("afvinken").disabled = false;
+  el("afvinken").dataset.item = String(index);
   el("detail").hidden = false;
   el("sluier").hidden = false;
 }
@@ -448,6 +549,59 @@ async function laad() {
   }
 }
 
+// --- afvinken ------------------------------------------------------------------------
+
+let ongedaan = null; // wat nodig is om de laatste afvinking terug te draaien
+
+async function afvinken(index) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  if (!item || item.af || !sleutel) return;
+  el("afvinken").disabled = true;
+  meld("Bezig met afvinken…");
+  try {
+    let resultaat;
+    await wijzigBestand("taken.md", sleutel, "Taak afgevinkt via de app", (tekst) => {
+      resultaat = vinkAf(tekst, item.eersteRegel, item.regelnummer, iso(vandaag()));
+      return resultaat.tekst;
+    });
+    item.af = true;
+    item.eersteRegel = resultaat.eersteRegel;
+    item.regelnummer = resultaat.regelnummer;
+    ongedaan = item;
+    sluitDetail();
+    toon();
+    el("melding").classList.remove("fout");
+    el("melding").innerHTML = `Afgevinkt: ${ontsnap(item.onderwerp)}. ` +
+      `<button type="button" class="knop-link" id="ongedaan">Ongedaan maken</button>`;
+  } catch (fout) {
+    el("afvinken").disabled = false;
+    meld(fout.message, true);
+  }
+}
+
+async function draaiTerug() {
+  const item = ongedaan;
+  const sleutel = leesSleutel();
+  if (!item || !sleutel) return;
+  ongedaan = null;
+  meld("Bezig met terugzetten…");
+  try {
+    let resultaat;
+    await wijzigBestand("taken.md", sleutel, "Afvinken via de app ongedaan gemaakt", (tekst) => {
+      resultaat = maakOngedaan(tekst, item.eersteRegel, item.regelnummer);
+      return resultaat.tekst;
+    });
+    item.af = false;
+    item.eersteRegel = resultaat.eersteRegel;
+    item.regelnummer = resultaat.regelnummer;
+    toon();
+    meld(`Teruggezet: ${item.onderwerp}.`);
+  } catch (fout) {
+    meld(fout.message, true);
+  }
+}
+
 // --- gebeurtenissen ----------------------------------------------------------------------
 
 el("sleutelformulier").addEventListener("submit", (gebeurtenis) => {
@@ -495,6 +649,7 @@ el("filters").addEventListener("change", (g) => {
 });
 
 document.addEventListener("click", (g) => {
+  if (g.target.closest("#afvinken")) return;
   const item = g.target.closest("[data-item]");
   if (item) openDetail(Number(item.dataset.item));
 });
@@ -513,6 +668,11 @@ el("vorige").addEventListener("click", () => {
 el("volgende").addEventListener("click", () => {
   stand.maand = new Date(stand.maand.getFullYear(), stand.maand.getMonth() + 1, 1);
   toonKalender();
+});
+
+el("afvinken").addEventListener("click", () => afvinken(Number(el("afvinken").dataset.item)));
+el("melding").addEventListener("click", (g) => {
+  if (g.target.id === "ongedaan") draaiTerug();
 });
 
 el("detail-sluiten").addEventListener("click", sluitDetail);

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Een webapp die de kluis `Het-BS/Copain` leest en er later ook in schrijft. Zie
+Een webapp die de kluis `Het-BS/Copain` leest en er in schrijft. Zie
 `LEESMIJ.md`. De afspraken van de kluis staan in de `CLAUDE.md` van die repo
 en gelden hier ook, vooral deze:
 
@@ -12,7 +12,9 @@ en gelden hier ook, vooral deze:
 - **Geen gegevens uit de kluis in deze repo.** Ze is openbaar.
 - **Geen bibliotheken en geen bouwstap.** Drie bestanden die zo draaien.
 
-Schrijven in de kluis gebeurt op `main`. Afvinken wordt `- [ ]` naar `- [x]`.
+Schrijven in de kluis gebeurt op `main`, en altijd op een vers gelezen versie
+van het bestand. Afvinken wordt `- [ ]` naar `- [x]`, met `✅ JJJJ-MM-DD` vlak
+voor `[cat:: …]`; `sessie` in de kluis leest dat teken en haalt de taak weg.
 Een nieuwe taak krijgt verplicht een categorie (`[cat:: Paesmans]`, `BNS` of
 `Persoonlijk`), een einddatum en de herkomst
 "— JJJJ-MM-DD, eigen zeggen, via de app".

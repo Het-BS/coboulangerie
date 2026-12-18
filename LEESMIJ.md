@@ -12,8 +12,12 @@ alleen code: de gegevens blijven in de kluis.
   en op persoon (links naar `mensen/`). Een klik toont de volledige tekst en
   de herkomst.
 - Een kalender met de afspraken en de einddatums van taken.
+- Een taak afvinken vanuit het detailpaneel. In `taken.md` wordt `- [ ]` dan
+  `- [x]`, met `✅ JJJJ-MM-DD` vlak voor `[cat:: …]`. De taak blijft daar staan
+  tot `sessie` ze weghaalt; in de app verdwijnt ze meteen. "Ongedaan maken"
+  draait het terug.
 
-Afvinken, toevoegen en de andere bronnen komen later.
+Toevoegen en de andere bronnen komen later.
 
 ## Sleutel
 
@@ -23,8 +27,7 @@ intrekken zonder de andere te raken.
 1. GitHub → Settings → Developer settings → Personal access tokens →
    Fine-grained tokens → Generate new token.
 2. Repository access: alleen `Het-BS/Copain`.
-3. Permissions → Contents: *Read-only* (later *Read and write*, als afvinken
-   erbij komt).
+3. Permissions → Contents: *Read and write*, anders kan de app niet afvinken.
 4. Plak de sleutel één keer in de app. Hij wordt alleen op dat toestel
    bewaard, in de browser. "Sleutel vergeten op dit toestel" haalt hem weg.
 

@@ -292,6 +292,9 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
 }
 .detail-kop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .detail h2 { font-size: 1.15rem; }
+.afvinken { margin: 4px 0 8px; }
+.afvinken:disabled { opacity: 0.6; cursor: wait; }
+#melding .knop-link { font-size: inherit; padding: 0; }
 .velden { display: grid; grid-template-columns: 7rem 1fr; gap: 6px 12px; margin: 12px 0; font-size: 0.9rem; }
 .velden dt { color: var(--zacht); }
 .velden dd { margin: 0; }
