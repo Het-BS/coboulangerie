@@ -23,3 +23,8 @@ Een notitie bij een taak komt als ingesprongen regel onderaan het blok van die
 taak: `      - Notitie JJJJ-MM-DD UU:MM, via de app: <letterlijk>`. Nooit
 samengevat of verbeterd; lege regels vallen weg, verdere regels springen dieper
 in.
+
+GitHub Pages laat de bestanden tot 10 minuten in de browser bewaren. Zet bij
+elke wijziging aan `app.js` of `stijl.css` het `?v=`-achtervoegsel in
+`index.html` op een nieuwe waarde, anders draait een oude `app.js` onder een
+nieuwe `index.html`.
