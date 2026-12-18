@@ -33,6 +33,16 @@ alleen code: de gegevens blijven in de kluis.
 - Een tabblad BNS met `paesmans/bns-werklijst.md`, per kopje open te klappen.
   Alleen lezen; *Afgerond* blijft weg.
 
+- Voorbereiding op een afspraak: tik in de kalender op een afspraak die naar
+  iemand in `mensen/` linkt. Je ziet de open beloftes bij die persoon (met
+  "door …" als er `[door:: …]` bij staat), de open taken die naar hem of haar
+  linken, en wanneer die persoon laatst voorkwam:
+  - in een opname: het veld `met:` van de nieuwste 15 in `inbox/opnames/`,
+    via een link, de volledige naam, een alias, of de voornaam als niemand
+    anders in `mensen/` die voornaam heeft;
+  - in het dagboek: de nieuwste 30 dagnotities, alleen via een link.
+  Die bestanden worden pas gelezen als je op de afspraak tikt.
+
 `dossiers/` en `paesmans/` hebben geen vinkjes; daar valt nog niets te lezen.
 
 ## Sleutel

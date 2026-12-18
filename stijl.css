@@ -383,3 +383,13 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 .sectie-inhoud li { margin-bottom: 6px; }
 .sectie-inhoud li ul li { margin-bottom: 2px; }
 .sectie-inhoud p { margin: 6px 0; }
+
+/* Voorbereiding op een afspraak, in het detailpaneel */
+.voorbereiding { border-top: 1px solid var(--lijn); margin-top: 1.2rem; }
+.voorbereiding h3 { color: var(--afspraak); }
+.voorbereiding h4 { font-size: 0.8rem; color: var(--zacht); font-weight: 600; margin: 0.8rem 0 0.3rem; }
+.notitielijst.klikbaar li[data-item] { cursor: pointer; }
+.notitielijst.klikbaar li[data-item]:hover { background: var(--accent-zacht); }
+.notitielijst .te-laat { color: var(--te-laat); font-weight: 600; }
+.notitielijst .vandaag { color: var(--vandaag); font-weight: 600; }
+.klein { font-size: 0.75rem; }

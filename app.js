@@ -22,6 +22,10 @@ const stand = {
   maand: null, // Date op de eerste van de maand
   gekozenDag: null, // "JJJJ-MM-DD"
   mensen: new Set(),
+  personen: new Map(), // bestandsnaam → { titel, voornaam, aliassen }
+  boom: null, // belofte op de lijst met bestanden in de kluis
+  gezien: new Map(), // bestandsnaam → belofte op { opname, dagboek }
+  bestanden: new Map(), // pad → belofte op de tekst, voor wat lui gelezen wordt
   werklijst: null, // kopjes uit paesmans/bns-werklijst.md
   werklijstOpen: new Set(),
 };
@@ -272,7 +276,8 @@ function leesLijst(markdown, bron, mensen) {
 
     const termijn = tekst.match(/\[due::\s*(\d{4}-\d{2}-\d{2})\s*\]/);
     const categorie = tekst.match(/\[cat::\s*([^\]]+?)\s*\]/);
-    tekst = tekst.replace(/\s*\[(due|cat)::[^\]]*\]/g, "").trim();
+    const door = tekst.match(/\[door::\s*([^\]]+?)\s*\]/);
+    tekst = tekst.replace(/\s*\[(due|cat|door)::[^\]]*\]/g, "").trim();
 
     // De herkomst begint bij het eerste " — " dat gevolgd wordt door een datum.
     let herkomst = "";
@@ -294,6 +299,8 @@ function leesLijst(markdown, bron, mensen) {
       termijn: termijn ? termijn[1] : null,
       categorie: categorie ? normaliseerCategorie(categorie[1]) : null,
       personen: personenIn(item.delen.join(" "), mensen),
+      bestanden: bestandenIn(item.delen.join(" "), mensen),
+      door: door ? kaal(door[1]) : null,
       notities: item.notities,
     };
   });
@@ -323,6 +330,42 @@ function personenIn(tekst, mensen) {
   return namen;
 }
 
+// Dezelfde links, maar als bestandsnaam in mensen/. Een alias uit de notitie
+// zelf telt ook, zodat [[tom-smeyers]] bij tom-marketing uitkomt.
+function bestandenIn(tekst, mensen) {
+  const bestanden = [];
+  for (const [, doel] of tekst.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]+)?\]\]/g)) {
+    const naam = doel.split("/").pop().trim();
+    const bestand = mensen.has(naam) ? naam : aliasNaarBestand(naam);
+    if (bestand && !bestanden.includes(bestand)) bestanden.push(bestand);
+  }
+  return bestanden;
+}
+
+function aliasNaarBestand(naam) {
+  const zoek = naam.toLowerCase();
+  for (const [bestand, p] of stand.personen) {
+    if (p.aliassen.some((a) => a.toLowerCase() === zoek)) return bestand;
+  }
+  return null;
+}
+
+// De naam bovenaan een persoonsnotitie en de aliassen uit de velden.
+function leesPersoon(markdown, bestand) {
+  const voorwerk = (markdown.match(/^---\n([\s\S]*?)\n---/) || [, ""])[1];
+  const aliassen = [];
+  const opEenRegel = voorwerk.match(/^aliases:\s*\[([^\]]*)\]/m);
+  if (opEenRegel) {
+    aliassen.push(...opEenRegel[1].split(",").map((a) => a.trim().replace(/^["']|["']$/g, "")).filter(Boolean));
+  } else {
+    const lijst = voorwerk.match(/^aliases:\s*\n((?:\s+- .*\n?)+)/m);
+    if (lijst) aliassen.push(...lijst[1].split("\n").map((r) => r.replace(/^\s+- /, "").trim().replace(/^["']|["']$/g, "")).filter(Boolean));
+  }
+  const kop = markdown.match(/^# (.+)$/m);
+  const titel = kop ? kop[1].trim() : bestand.replace(/-/g, " ");
+  return { titel, voornaam: titel.split(/\s+/)[0], aliassen };
+}
+
 // Open afspraken in een persoonsnotitie: de vinkjes onder "## Afspraken".
 // Ze worden alleen gelezen; die notities werk je bij in Obsidian of met Claude.
 function leesBeloftes(markdown, bestand, mensen) {
@@ -338,6 +381,7 @@ function leesBeloftes(markdown, bestand, mensen) {
     .map((i) => ({
       ...i,
       pad: `mensen/${bestand}.md`,
+      bij: bestand,
       regelnummer: i.regelnummer + begin + 1,
       categorie: "Beloftes",
       personen: i.personen.includes(naam) || i.personen.some((p) => p.startsWith(naam)) ? i.personen : [naam, ...i.personen],
@@ -624,6 +668,191 @@ function toonKalender() {
     : `<li class="leeg">Niets op deze dag.</li>`;
 }
 
+// --- voorbereiding op een afspraak -----------------------------------------------------
+//
+// Bij een afspraak die naar iemand in mensen/ linkt: wat er bij die persoon
+// openstaat, en wanneer die laatst in een opname of in het dagboek voorkwam.
+// De opnames en dagnotities worden pas gelezen als je op de afspraak tikt.
+
+const MAX_OPNAMES = 15;
+const MAX_DAGNOTITIES = 30;
+
+// Eén aanvraag voor de lijst van alle bestanden in de kluis.
+function boom(sleutel) {
+  if (!stand.boom) {
+    stand.boom = fetch(`https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}/git/trees/${KLUIS.tak}?recursive=1`,
+      { headers: koppen(sleutel), cache: "no-store" })
+      .then((a) => {
+        if (!a.ok) throw new Error(`De lijst met bestanden kon niet gelezen worden (${a.status}).`);
+        return a.json();
+      })
+      .then((j) => j.tree.filter((b) => b.type === "blob").map((b) => b.path));
+    stand.boom.catch(() => { stand.boom = null; });
+  }
+  return stand.boom;
+}
+
+function leesLui(pad, sleutel) {
+  if (!stand.bestanden.has(pad)) {
+    const belofte = vraagGitHub(pad, sleutel);
+    stand.bestanden.set(pad, belofte);
+    belofte.catch(() => stand.bestanden.delete(pad));
+  }
+  return stand.bestanden.get(pad);
+}
+
+// Hoofdletters en accenten tellen niet mee bij het vergelijken van namen.
+function plat(tekst) {
+  return tekst.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function bevatWoord(tekst, woord) {
+  const veilig = plat(woord).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}])${veilig}([^\\p{L}]|$)`, "u").test(plat(tekst));
+}
+
+function linktNaar(tekst, bestand) {
+  const p = stand.personen.get(bestand);
+  const doelen = [bestand, ...(p ? p.aliassen : [])].map(plat);
+  for (const [, doel] of tekst.matchAll(/\[\[([^\]|#]+)/g)) {
+    if (doelen.includes(plat(doel.split("/").pop().trim()))) return true;
+  }
+  return false;
+}
+
+// Komt deze persoon voor in het veld "met:" van een opname? Een link, de
+// volledige naam, een alias, of de voornaam als niemand anders in mensen/ die heeft.
+function staatInMet(met, bestand) {
+  if (linktNaar(met, bestand)) return true;
+  const p = stand.personen.get(bestand);
+  if (!p) return false;
+  if (bevatWoord(met, p.titel)) return true;
+  if (p.aliassen.some((a) => bevatWoord(met, a.replace(/-/g, " ")))) return true;
+  const zelfde = [...stand.personen.values()].filter((q) => plat(q.voornaam) === plat(p.voornaam)).length;
+  return zelfde === 1 && bevatWoord(met, p.voornaam);
+}
+
+function veld(voorwerk, naam) {
+  const m = voorwerk.match(new RegExp(`^${naam}:[ \\t]*(.*)$`, "m"));
+  return m ? m[1].trim().replace(/^["']|["']$/g, "") : "";
+}
+
+const DATUM_IN_PAD = /(\d{4}-\d{2}-\d{2})[^/]*\.md$/;
+
+// Leest de bestanden van nieuw naar oud, vijf tegelijk, tot er één past.
+async function eersteTreffer(paden, sleutel, past) {
+  for (let i = 0; i < paden.length; i += 5) {
+    const stuk = paden.slice(i, i + 5);
+    const teksten = await Promise.all(stuk.map((p) => leesLui(p, sleutel).catch(() => null)));
+    for (let n = 0; n < stuk.length; n++) {
+      if (teksten[n] === null) continue;
+      const treffer = past(stuk[n], teksten[n]);
+      if (treffer) return treffer;
+    }
+  }
+  return null;
+}
+
+function nieuwsteEerst(paden, patroon, max) {
+  return paden.filter((p) => patroon.test(p) && DATUM_IN_PAD.test(p))
+    .sort((a, b) => b.match(DATUM_IN_PAD)[1].localeCompare(a.match(DATUM_IN_PAD)[1]) || b.localeCompare(a))
+    .slice(0, max);
+}
+
+function laatstGezien(bestand, sleutel) {
+  if (stand.gezien.has(bestand)) return stand.gezien.get(bestand);
+  const belofte = boom(sleutel).then(async (paden) => {
+    const opnames = nieuwsteEerst(paden, /^inbox\/opnames\/[^/]+\.md$/, MAX_OPNAMES);
+    const dagnotities = nieuwsteEerst(paden, /^dagboek\/.*\d{4}-\d{2}-\d{2}\.md$/, MAX_DAGNOTITIES);
+    const [opname, dagboek] = await Promise.all([
+      eersteTreffer(opnames, sleutel, (pad, tekst) => {
+        const voorwerk = (tekst.match(/^---\n([\s\S]*?)\n---/) || [, ""])[1];
+        const met = veld(voorwerk, "met");
+        if (!met || !staatInMet(met, bestand)) return null;
+        return {
+          pad,
+          datum: veld(voorwerk, "datum").match(/\d{4}-\d{2}-\d{2}/)?.[0] || pad.match(DATUM_IN_PAD)[1],
+          tijd: veld(voorwerk, "tijd"),
+          onderwerp: veld(voorwerk, "onderwerp"),
+          onbevestigd: veld(voorwerk, "status") === "onbevestigd",
+        };
+      }),
+      eersteTreffer(dagnotities, sleutel, (pad, tekst) =>
+        linktNaar(tekst, bestand) ? { pad, datum: pad.match(DATUM_IN_PAD)[1] } : null),
+    ]);
+    return { opname, dagboek, opnamesGelezen: opnames.length, dagnotitiesGelezen: dagnotities.length };
+  });
+  stand.gezien.set(bestand, belofte);
+  belofte.catch(() => stand.gezien.delete(bestand));
+  return belofte;
+}
+
+function gezienHtml(r) {
+  const regels = [];
+  if (r.opname) {
+    const o = r.opname;
+    const wanneer = `${korteDatum(o.datum)}${o.tijd ? ` om ${ontsnap(o.tijd)}` : ""} (${relatiefTerug(o.datum)})`;
+    regels.push(`<li><div class="soort">Laatste opname${o.onbevestigd ? " · onbevestigd" : ""}</div>
+      <div>${wanneer}${o.onderwerp ? ` — ${opmaak(o.onderwerp)}` : ""}</div>
+      <div class="zacht klein">${ontsnap(o.pad.split("/").pop())}</div></li>`);
+  }
+  if (r.dagboek) {
+    regels.push(`<li><div class="soort">Laatst vermeld in je dagboek</div>
+      <div>${korteDatum(r.dagboek.datum)} (${relatiefTerug(r.dagboek.datum)})</div></li>`);
+  }
+  if (!regels.length) {
+    return `<li class="leeg">Niets gevonden in de laatste ${r.opnamesGelezen} opnames of ${r.dagnotitiesGelezen} dagnotities.</li>`;
+  }
+  return regels.join("");
+}
+
+function relatiefTerug(tekst) {
+  const dagen = -dagenTot(tekst);
+  if (dagen === 0) return "vandaag";
+  if (dagen === 1) return "gisteren";
+  if (dagen < 0) return relatief(tekst);
+  return `${dagen} dagen geleden`;
+}
+
+function itemRegel(i) {
+  const datum = i.termijn ? ` · <span class="${toestand(i.termijn)}">${korteDatum(i.termijn)}, ${relatief(i.termijn)}</span>` : "";
+  const wie = i.bron === "belofte" && i.door ? ` · door ${ontsnap(i.door)}` : "";
+  return `<li data-item="${stand.items.indexOf(i)}"><div class="soort">${i.bron === "belofte" ? "Belofte" : `Taak · ${ontsnap(i.categorie || "Zonder")}`}${wie}${datum}</div>
+    <div>${ontsnap(i.onderwerp)}</div></li>`;
+}
+
+function toonVoorbereiding(afspraak) {
+  const doel = el("voorbereiding");
+  const bestanden = afspraak.bron === "afspraak" ? afspraak.bestanden : [];
+  doel.hidden = bestanden.length === 0;
+  if (!bestanden.length) { doel.innerHTML = ""; return; }
+  const sleutel = leesSleutel();
+  doel.innerHTML = bestanden.map((bestand) => {
+    const p = stand.personen.get(bestand);
+    const open = openTaken().filter((i) => i.bij === bestand || i.bestanden.includes(bestand));
+    const beloftes = open.filter((i) => i.bron === "belofte");
+    const taken = open.filter((i) => i.bron === "taak");
+    const lijst = (items, leeg) => items.length
+      ? items.sort((a, b) => (a.termijn || "9999").localeCompare(b.termijn || "9999")).map(itemRegel).join("")
+      : `<li class="leeg">${leeg}</li>`;
+    return `<section class="voorbereiding">
+      <h3>Voorbereiding · ${ontsnap(p ? p.titel : bestand)}</h3>
+      <h4>Laatst gezien</h4>
+      <ul class="notitielijst" data-gezien="${ontsnap(bestand)}"><li class="leeg">Bezig met zoeken…</li></ul>
+      <h4>Beloftes</h4>
+      <ul class="notitielijst klikbaar">${lijst(beloftes, "Geen open beloftes.")}</ul>
+      <h4>Taken</h4>
+      <ul class="notitielijst klikbaar">${lijst(taken, "Geen open taken met deze persoon.")}</ul>
+    </section>`;
+  }).join("");
+  for (const bestand of bestanden) {
+    const vak = () => doel.querySelector(`[data-gezien="${CSS.escape(bestand)}"]`);
+    laatstGezien(bestand, sleutel)
+      .then((r) => { if (vak()) vak().innerHTML = gezienHtml(r); })
+      .catch((fout) => { if (vak()) vak().innerHTML = `<li class="leeg">${ontsnap(fout.message)}</li>`; });
+  }
+}
+
 // --- detailpaneel ------------------------------------------------------------------------
 
 function openDetail(index) {
@@ -646,6 +875,7 @@ function openDetail(index) {
   el("notitielijst").innerHTML = (i.notities || []).map((n) =>
     `<li><div class="soort">${ontsnap(n.moment)}</div><div>${opmaak(n.tekst).replace(/\n/g, "<br>")}</div></li>`).join("")
     || `<li class="leeg">Nog geen notities.</li>`;
+  toonVoorbereiding(i);
   el("detail").hidden = false;
   el("sluier").hidden = false;
 }
@@ -713,12 +943,18 @@ async function laad() {
     stand.mensen = mensen;
 
     // De persoonsnotities en de werklijst: lukt er één niet, dan valt alleen die weg.
-    const [beloftes, werklijst] = await Promise.all([
+    // Eerst alle namen en aliassen, dan pas de links in de beloftes lezen.
+    const [notities, werklijst] = await Promise.all([
       Promise.all([...mensen].map((naam) =>
-        vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => leesBeloftes(t, naam, mensen)).catch(() => []))),
+        vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => [naam, t]).catch(() => [naam, null]))),
       vraagGitHub("paesmans/bns-werklijst.md", sleutel).then(leesWerklijst).catch(() => null),
     ]);
+    stand.personen = new Map(notities.map(([naam, t]) => [naam, leesPersoon(t || "", naam)]));
+    const beloftes = notities.filter(([, t]) => t).map(([naam, t]) => leesBeloftes(t, naam, mensen));
     stand.werklijst = werklijst;
+    stand.boom = null;
+    stand.gezien = new Map();
+    stand.bestanden = new Map();
     stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat()];
     if (!stand.maand) {
       const nu = vandaag();
@@ -901,6 +1137,8 @@ el("filters").addEventListener("change", (g) => {
 });
 
 document.addEventListener("click", (g) => {
+  const inVoorbereiding = g.target.closest("#voorbereiding [data-item]");
+  if (inVoorbereiding) { openDetail(Number(inVoorbereiding.dataset.item)); return; }
   if (g.target.closest("#afvinken, #detail")) return;
   const item = g.target.closest("[data-item]");
   if (item) openDetail(Number(item.dataset.item));
