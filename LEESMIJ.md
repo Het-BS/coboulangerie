@@ -10,8 +10,8 @@ alleen code: de gegevens blijven in de kluis.
   openen haalt één aanvraag aan de GraphQL-API van GitHub alles samen op:
   die bestanden, de notities in `mensen/` en de werklijst van BNS. Lukt dat
   niet, dan leest de app ze één voor één, zoals vroeger.
-- Op het beginscherm heet de app Cofour. Wie hem er al op zette als
-  "Overzicht", haalt hem weg en zet hem er opnieuw op.
+- Op het beginscherm heet de app Cofour, met een eigen icoon. Wie hem er al
+  op zette als "Overzicht", haalt hem weg en zet hem er opnieuw op.
 - Het scherm Vandaag, waarmee de app opent: blokken Te laat, Vandaag (met de
   afspraken van vandaag), Deze week (de zeven dagen erna), Beloftes die je
   deed (open beloftes zonder `[door:: ]` die nog niet hoger staan) en Wachten
@@ -125,3 +125,7 @@ intrekken zonder de andere te raken.
 
 Drie bestanden, geen bouwstap, geen bibliotheken: `index.html`, `stijl.css`,
 `app.js`. Lokaal bekijken kan met `python3 -m http.server`.
+
+Het icoon, een ovenmond met gloed, staat in `icoon.svg` voor de browser. De
+gsm krijgt `icoon-180.png` (iPhone) en `icoon-192.png` (Android), getekend
+uit dezelfde SVG. Pas je de SVG aan, maak dan ook de twee PNG's opnieuw.

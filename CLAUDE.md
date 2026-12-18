@@ -12,7 +12,8 @@ en gelden hier ook, vooral deze:
   Een gedachte gaat naar `inbox/gedachten.md`; Claude kijkt ze daar met hem
   na bij `verwerken` en zet ze pas dan in de dagnotitie.
 - **Geen gegevens uit de kluis in deze repo.** Ze is openbaar.
-- **Geen bibliotheken en geen bouwstap.** Drie bestanden die zo draaien.
+- **Geen bibliotheken en geen bouwstap.** Drie bestanden die zo draaien,
+  plus het icoon (`icoon.svg` en twee PNG's daaruit).
 
 Schrijven in de kluis gebeurt op `main`, en altijd op een vers gelezen versie
 van het bestand. Afvinken wordt `- [ ]` naar `- [x]`, met `✅ JJJJ-MM-DD` vlak
