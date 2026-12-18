@@ -393,3 +393,5 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 .notitielijst .te-laat { color: var(--te-laat); font-weight: 600; }
 .notitielijst .vandaag { color: var(--vandaag); font-weight: 600; }
 .klein { font-size: 0.75rem; }
+.stip.bns { background: var(--cat-bns); }
+.daglijst li.bns { --soort: var(--cat-bns); }

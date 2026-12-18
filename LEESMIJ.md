@@ -33,7 +33,8 @@ alleen code: de gegevens blijven in de kluis.
   Een belofte van de ander heeft `[door:: Voornaam]`; zonder dat veld is ze
   van jou. Beloftes met een einddatum staan ook in de kalender.
 - Een tabblad BNS met `paesmans/bns-werklijst.md`, per kopje open te klappen.
-  Alleen lezen; *Afgerond* blijft weg.
+  Alleen lezen; *Afgerond* blijft weg. Een punt met `[due:: JJJJ-MM-DD]`
+  staat ook in de kalender, in de kleur van BNS.
 
 - Voorbereiding op een afspraak: tik in de kalender op een afspraak die naar
   iemand in `mensen/` linkt. Je ziet de open beloftes bij die persoon (met

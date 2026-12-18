@@ -419,6 +419,39 @@ function leesWerklijst(markdown) {
   return secties.filter((s) => !/^Afgerond/i.test(s.titel) && s.blokken.length);
 }
 
+// Punten uit de werklijst met een [due:: …], voor de kalender. Een deelpunt met
+// een termijn telt apart; anders het punt of de alinea als geheel.
+function werklijstItems(secties, mensen) {
+  const items = [];
+  const maak = (sectie, delen) => {
+    const ruw = delen.join(" ");
+    const termijn = ruw.match(/\[due::\s*(\d{4}-\d{2}-\d{2})\s*\]/);
+    if (!termijn) return;
+    const tekst = ruw.replace(/\s*\[(due|cat|door)::[^\]]*\]/g, "").trim();
+    items.push({
+      bron: "bns", pad: "paesmans/bns-werklijst.md", sectie, af: false,
+      tekst, onderwerp: onderwerpVan(tekst), herkomst: "", termijn: termijn[1],
+      categorie: "BNS", personen: personenIn(ruw, mensen), bestanden: bestandenIn(ruw, mensen), notities: [],
+    });
+  };
+  for (const s of secties) {
+    for (const b of s.blokken) {
+      if (b.soort === "alinea") { maak(s.titel, b.regels); continue; }
+      const hoofd = [];
+      const deel = [];
+      for (const r of b.regels) {
+        if (/^\s+- /.test(r)) deel.push([r.replace(/^\s+- /, "")]);
+        else if (deel.length) deel[deel.length - 1].push(r.trim());
+        else hoofd.push(r.trim());
+      }
+      const metTermijn = deel.filter((d) => /\[due::/.test(d.join(" ")));
+      metTermijn.forEach((d) => maak(s.titel, d));
+      if (/\[due::/.test(hoofd.join(" ")) || !metTermijn.length) maak(s.titel, hoofd);
+    }
+  }
+  return items;
+}
+
 // Een punt met eventueel ingesprongen deelpunten eronder.
 function puntHtml(regels) {
   const hoofd = [];
@@ -472,7 +505,7 @@ function kaal(tekst) {
 }
 
 function opmaak(tekst) {
-  return ontsnap(tekst)
+  return ontsnap(tekst.replace(/\s*\[(due|cat|door)::[^\]]*\]/g, ""))
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
     .replace(/\[\[([^\]]+)\]\]/g, (_, pad) => pad.split("/").pop())
     .replace(/`([^`]+)`/g, "<code>$1</code>")
@@ -628,8 +661,13 @@ function itemsOp(dag) {
     .sort((a, b) => (a.bron === b.bron ? 0 : a.bron === "afspraak" ? -1 : 1));
 }
 
+function stipSoort(i) {
+  return { afspraak: "afspraak", bns: "bns" }[i.bron] || "termijn";
+}
+
 function soortInKalender(i) {
   if (i.bron === "afspraak") return "Afspraak";
+  if (i.bron === "bns") return `Werklijst BNS · ${opmaak(i.sectie)}`;
   if (i.bron === "belofte") return `Belofte · ${i.door ? `door ${ontsnap(i.door)}` : "van jou"} · ${ontsnap(i.personen.join(", "))}`;
   return `Einddatum taak · ${ontsnap(i.categorie || "Zonder")}`;
 }
@@ -651,7 +689,7 @@ function toonKalender() {
     const sleutel = iso(dag);
     const items = itemsOp(sleutel);
     const stippen = items.slice(0, 6)
-      .map((i) => `<i class="stip ${i.bron === "afspraak" ? "afspraak" : "termijn"}"></i>`).join("");
+      .map((i) => `<i class="stip ${stipSoort(i)}"></i>`).join("");
     const klassen = [
       "dag",
       dag.getMonth() !== eerste.getMonth() ? "buiten" : "",
@@ -668,7 +706,7 @@ function toonKalender() {
     `${DAGEN_VOLUIT[gekozen.getDay()]} ${gekozen.getDate()} ${MAANDEN[gekozen.getMonth()]}`;
   const items = itemsOp(stand.gekozenDag);
   el("daglijst").innerHTML = items.length
-    ? items.map((i) => `<li class="${i.bron === "afspraak" ? "afspraak" : "termijn"}" data-item="${stand.items.indexOf(i)}">
+    ? items.map((i) => `<li class="${stipSoort(i)}" data-item="${stand.items.indexOf(i)}">
         <div class="soort">${soortInKalender(i)}</div>
         <div>${ontsnap(i.onderwerp)}</div></li>`).join("")
     : `<li class="leeg">Niets op deze dag.</li>`;
@@ -868,8 +906,8 @@ function openDetail(index) {
   el("detail-titel").textContent = i.onderwerp;
   el("detail-datum").textContent = i.termijn ? `${korteDatum(i.termijn)} (${relatief(i.termijn)})` : "—";
   el("detail-persoon").textContent = i.personen.join(", ") || "—";
-  el("detail-bron").textContent = `${i.pad}, regel ${i.regelnummer}` +
-    (i.bron === "belofte" ? " — alleen lezen, bijwerken in Obsidian" : "");
+  el("detail-bron").textContent = `${i.pad}, ${i.regelnummer ? `regel ${i.regelnummer}` : kaal(i.sectie || "")}` +
+    (i.bron === "belofte" || i.bron === "bns" ? " — alleen lezen, bijwerken in Obsidian" : "");
   el("detail-tekst").innerHTML = opmaak(i.tekst);
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
   el("afvinken").hidden = i.bron !== "taak" || i.af;
@@ -961,7 +999,8 @@ async function laad() {
     stand.boom = null;
     stand.gezien = new Map();
     stand.bestanden = new Map();
-    stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat()];
+    stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat(),
+      ...(werklijst ? werklijstItems(werklijst, mensen) : [])];
     if (!stand.maand) {
       const nu = vandaag();
       stand.maand = new Date(nu.getFullYear(), nu.getMonth(), 1);
