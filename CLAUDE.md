@@ -13,5 +13,6 @@ en gelden hier ook, vooral deze:
 - **Geen bibliotheken en geen bouwstap.** Drie bestanden die zo draaien.
 
 Schrijven in de kluis gebeurt op `main`. Afvinken wordt `- [ ]` naar `- [x]`.
-Een nieuwe taak krijgt verplicht een einddatum en de herkomst
+Een nieuwe taak krijgt verplicht een categorie (`[cat:: Paesmans]`, `BNS` of
+`Persoonlijk`), een einddatum en de herkomst
 "— JJJJ-MM-DD, eigen zeggen, via de app".

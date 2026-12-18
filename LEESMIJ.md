@@ -6,10 +6,14 @@ alleen code: de gegevens blijven in de kluis.
 
 ## Wat hij nu doet
 
-- `taken.md` lezen van `main` en de open taken tonen, gesorteerd op
-  einddatum.
+- `taken.md`, `agenda.md` en de lijst in `mensen/` lezen van `main`.
+- Tegels met wat te laat is, vandaag, deze week en de afspraken van deze week.
+- De open taken als lijst, te filteren op categorie (`[cat:: …]` in de taak)
+  en op persoon (links naar `mensen/`). Een klik toont de volledige tekst en
+  de herkomst.
+- Een kalender met de afspraken en de einddatums van taken.
 
-Afvinken, toevoegen, de agenda en de andere bronnen komen later.
+Afvinken, toevoegen en de andere bronnen komen later.
 
 ## Sleutel
 
