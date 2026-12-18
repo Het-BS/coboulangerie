@@ -12,6 +12,10 @@ const SLEUTEL_OPSLAG = "overzicht.sleutel";
 
 const CATEGORIEEN = ["Paesmans", "BNS", "Persoonlijk"];
 
+// Een taak of belofte ligt stil als de nieuwste datum in haar blok minstens
+// zoveel dagen oud is.
+const STIL_NA = 14;
+
 const el = (id) => document.getElementById(id);
 
 const stand = {
@@ -358,6 +362,11 @@ function leesLijst(markdown, bron, mensen) {
       tekst = tekst.slice(0, knip).trim();
     }
 
+    // Wanneer er laatst iets bewoog: de nieuwste datum in het blok, in de
+    // herkomst, een latere regel of een notitie. De einddatum en het ✅ tellen
+    // niet, en een datum na vandaag ook niet.
+    const bewogen = laatstBewogen(item.delen.join(" "), item.notities);
+
     // Op wie je wacht, telt ook als persoon bij de taak, zodat ze in het
     // persoonfilter en in de voorbereiding op een afspraak met hem opduikt.
     const ruw = item.delen.join(" ");
@@ -387,9 +396,29 @@ function leesLijst(markdown, bron, mensen) {
       bestanden,
       door: door ? kaal(door[1]) : null,
       wacht: wachtOp,
+      bewogen,
       notities: item.notities,
     };
   });
+}
+
+function laatstBewogen(ruw, notities) {
+  const zonder = ruw.replace(/\[(due|cat|door|wacht)::[^\]]*\]/g, "").replace(/✅ \d{4}-\d{2}-\d{2}/g, "");
+  const nu = iso(vandaag());
+  const datums = [...zonder.matchAll(/\d{4}-\d{2}-\d{2}/g), ...notities.map((n) => [n.moment.slice(0, 10)])]
+    .map((m) => m[0]).filter((d) => d <= nu && !Number.isNaN(vanISO(d).getTime()));
+  return datums.length ? datums.sort().pop() : null;
+}
+
+// Hoeveel dagen een open taak of belofte al stilligt, of 0 als ze beweegt.
+function stilDagen(i) {
+  if (i.af || !i.bewogen || (i.bron !== "taak" && i.bron !== "belofte")) return 0;
+  const dagen = -dagenTot(i.bewogen);
+  return dagen >= STIL_NA ? dagen : 0;
+}
+
+function stilTekst(dagen) {
+  return dagen < 21 ? `ligt ${dagen} dagen stil` : `ligt ${Math.floor(dagen / 7)} weken stil`;
 }
 
 function normaliseerCategorie(ruw) {
@@ -674,6 +703,7 @@ const TEGELS = [
   { sleutel: "vandaag", naam: "Vandaag", past: (i) => i.termijn && dagenTot(i.termijn) === 0, bron: "taak" },
   { sleutel: "week", naam: "Deze week", past: (i) => i.termijn && dagenTot(i.termijn) >= 0 && dagenTot(i.termijn) <= 7, bron: "taak" },
   { sleutel: "afspraken", naam: "Afspraken deze week", past: (i) => i.termijn && dagenTot(i.termijn) >= 0 && dagenTot(i.termijn) <= 7, bron: "afspraak" },
+  { sleutel: "stil", naam: `Ligt ${STIL_NA}+ dagen stil`, past: (i) => stilDagen(i) > 0, bron: "taak" },
 ];
 
 function zichtbareItems() {
@@ -730,10 +760,13 @@ function badge(categorie) {
   return `<span class="badge ${naam.toLowerCase()}">${ontsnap(naam)}</span>`;
 }
 
-// Op wie je wacht: bij een taak met [wacht:: ] of een belofte van de ander.
+// Onder het onderwerp: op wie je wacht (een taak met [wacht:: ] of een
+// belofte van de ander) en of ze stilligt.
 function wachtRegel(i) {
   const wie = i.wacht || (i.bron === "belofte" ? i.door : null);
-  return wie ? `<div class="wachtregel">Wacht op ${ontsnap(wie)}</div>` : "";
+  const stil = stilDagen(i);
+  return (wie ? `<div class="wachtregel">Wacht op ${ontsnap(wie)}</div>` : "") +
+    (stil ? `<div class="stilregel">${stilTekst(stil)}</div>` : "");
 }
 
 function toonTabel() {
@@ -1016,8 +1049,9 @@ function vandaagRegel(i) {
   const datum = i.termijn
     ? ` · <span class="${toestand(i.termijn)}">${korteDatum(i.termijn)}, ${relatief(i.termijn)}</span>`
     : "";
+  const stil = stilDagen(i);
   return `<li class="${stipSoort(i)}" data-item="${stand.items.indexOf(i)}">
-    <div class="soort">${soortInKalender(i)}${datum}</div>
+    <div class="soort">${soortInKalender(i)}${datum}${stil ? ` · <span class="stil">${stilTekst(stil)}</span>` : ""}</div>
     <div>${ontsnap(i.onderwerp)}</div></li>`;
 }
 
@@ -1078,6 +1112,11 @@ function openDetail(index) {
   el("detail-titel").textContent = i.onderwerp;
   el("detail-datum").textContent = i.termijn ? `${korteDatum(i.termijn)} (${relatief(i.termijn)})` : "—";
   el("detail-persoon").textContent = i.personen.join(", ") || "—";
+  const metBeweging = i.bron === "taak" || i.bron === "belofte";
+  el("detail-bewogen-titel").hidden = el("detail-bewogen").hidden = !metBeweging;
+  el("detail-bewogen").textContent = !i.bewogen ? "geen datum gevonden"
+    : `${korteDatum(i.bewogen)} (${relatiefTerug(i.bewogen)})${stilDagen(i) ? `, ${stilTekst(stilDagen(i))}` : ""}`;
+  el("detail-bewogen").classList.toggle("stil", stilDagen(i) > 0);
   el("detail-bron").textContent = `${i.pad}, ${i.regelnummer ? `regel ${i.regelnummer}` : kaal(i.sectie || "")}` +
     (i.bron === "belofte" || i.bron === "bns" ? " — alleen lezen, bijwerken in Obsidian" : "");
   el("detail-tekst").innerHTML = opmaak(i.tekst);

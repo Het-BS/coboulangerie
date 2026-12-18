@@ -12,7 +12,14 @@ alleen code: de gegevens blijven in de kluis.
   deed (open beloftes zonder `[door:: ]` die nog niet hoger staan) en Wachten
   op een ander (taken met `[wacht:: ]` en beloftes met `[door:: ]` die nog
   niet hoger staan). Een tik opent het gewone detailpaneel.
-- Tegels met wat te laat is, vandaag, deze week en de afspraken van deze week.
+- Tegels met wat te laat is, vandaag, deze week, de afspraken van deze week,
+  en wat stilligt.
+- Liggengebleven: een open taak of belofte ligt stil als de nieuwste datum in
+  haar blok 14 dagen of ouder is. Die datum komt uit de herkomst, een latere
+  regel of een notitie; de einddatum, het ✅ en datums na vandaag tellen niet.
+  Ze krijgt "ligt 3 weken stil" in de lijst en op Vandaag, en het detailpaneel
+  toont wanneer ze laatst bewoog. Er wordt niets weggeschreven. De drempel is
+  `STIL_NA` bovenaan `app.js`.
 - De open taken als lijst, te filteren op categorie (`[cat:: …]` in de taak)
   en op persoon (links naar `mensen/`). Een klik toont de volledige tekst en
   de herkomst.

@@ -144,7 +144,7 @@ input { flex: 1 1 14rem; }
 
 .tegels {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -165,6 +165,7 @@ input { flex: 1 1 14rem; }
 .tegel.vandaag { --kleur: var(--vandaag); }
 .tegel.week { --kleur: var(--accent); }
 .tegel.afspraken { --kleur: var(--afspraak); }
+.tegel.stil { --kleur: var(--zacht); }
 
 /* --- filters ------------------------------------------------------------------------- */
 
@@ -443,4 +444,12 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
   .werkbalk { flex-wrap: wrap-reverse; }
   .werkbalk .filters { flex-basis: 100%; }
   .werkknoppen { margin-left: auto; }
+}
+
+/* --- liggengebleven ---------------------------------------------------------------- */
+
+.stilregel { font-size: 0.8rem; color: var(--zacht); font-style: italic; margin-top: 2px; }
+.daglijst .stil, .velden .stil { font-style: italic; }
+@media (max-width: 720px) {
+  .tegel.stil { grid-column: 1 / -1; }
 }
