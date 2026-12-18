@@ -38,6 +38,18 @@ alleen code: de gegevens blijven in de kluis.
   met "— JJJJ-MM-DD, eigen zeggen, via de app" erachter. `[[naam]]` in de
   tekst koppelt een persoon. "Wacht op" is niet verplicht.
 
+- Snel invoeren in één regel, bovenaan Vandaag en Taken:
+  `Paul bellen over de printers #bns @Tom ma`. `#paesmans`, `#bns` of
+  `#persoonlijk` (of `#p`, `#b`, `#pe`) is de categorie, `@Naam` op wie je
+  wacht (`@Tom-Smeyers` als de voornaam twee keer voorkomt), en de woorden op
+  het einde de einddatum: `vandaag`, `morgen`, `overmorgen`, een weekdag
+  (`ma`, `maandag`: de eerstvolgende), `21/12`, `21/12/2027`, `volgende week`
+  (de maandag erna) of `over 3 dagen`. Een `tegen`, `op` of `voor` vlak ervoor
+  valt mee weg. Die tekens en de datum gaan uit de tekst, de rest blijft
+  letterlijk. Onder het veld staat wat er weggeschreven wordt; Enter schrijft
+  het weg. Ontbreekt de categorie of de einddatum, dan opent "+ Taak",
+  ingevuld met wat er al was.
+
 - Wachten op een ander: in het detailpaneel van een taak zet je op wie je
   wacht. In `taken.md` komt dan `[wacht:: Voornaam]` vlak voor `[cat:: …]`;
   "Wacht niet meer" haalt het weg. Aan de tekst van de taak verandert niets.

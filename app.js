@@ -1161,6 +1161,8 @@ function toon() {
   el("paneel-kalender").hidden = tab !== "kalender";
   el("paneel-bns").hidden = tab !== "bns";
   el("tegels").hidden = tab !== "taken";
+  el("snelformulier").hidden = tab !== "vandaag" && tab !== "taken";
+  el("snel-voorbeeld").hidden = el("snelformulier").hidden || !el("snelveld").value.trim();
   if (tab === "vandaag") {
     toonVandaag();
   } else if (tab === "taken") {
@@ -1189,7 +1191,7 @@ async function laad() {
   el("vernieuwen").hidden = !heeftSleutel;
   el("vergeten").hidden = !heeftSleutel;
   if (!heeftSleutel) {
-    ["tegels", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
+    ["tegels", "snelformulier", "snel-voorbeeld", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
     meld("");
     return;
   }
@@ -1405,11 +1407,17 @@ async function bewaarBelofte() {
 
 // --- een nieuwe taak ------------------------------------------------------------------
 
-function openNieuw() {
+function openNieuw(vooraf = null) {
   sluitDetail();
   sluitBelofte();
   const keuze = CATEGORIEEN.includes(stand.categorie) ? stand.categorie : "";
   el("nieuw-categorie").value = keuze;
+  if (vooraf) {
+    el("nieuw-tekst").value = vooraf.tekst;
+    el("nieuw-categorie").value = vooraf.categorie || "";
+    el("nieuw-termijn").value = vooraf.termijn || "";
+    el("nieuw-wacht").value = vooraf.wacht || "";
+  }
   el("nieuw-termijn").min = iso(vandaag());
   el("nieuw").hidden = false;
   el("sluier").hidden = false;
@@ -1421,33 +1429,151 @@ function sluitNieuw() {
   if (el("detail").hidden && el("belofte").hidden) el("sluier").hidden = true;
 }
 
-async function bewaarNieuweTaak() {
+function volledig({ tekst, categorie, termijn }) {
+  return Boolean(tekst.trim()) && CATEGORIEEN.includes(categorie) && /^\d{4}-\d{2}-\d{2}$/.test(termijn || "");
+}
+
+// Schrijft een nieuwe taak weg en geeft het onderwerp terug, of null als het niet lukte.
+async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht }) {
   const sleutel = leesSleutel();
-  const tekst = el("nieuw-tekst").value;
-  const categorie = el("nieuw-categorie").value;
-  const termijn = el("nieuw-termijn").value;
-  const wacht = schoneNaam(el("nieuw-wacht").value);
-  if (!sleutel || !tekst.trim() || !CATEGORIEEN.includes(categorie) || !/^\d{4}-\d{2}-\d{2}$/.test(termijn)) return;
-  el("nieuw-knop").disabled = true;
+  if (!sleutel || !volledig({ tekst, categorie, termijn })) return null;
   meld("Bezig met toevoegen…");
   try {
     let resultaat;
     const nieuw = await wijzigBestand("taken.md", sleutel, "Taak toegevoegd via de app", (inhoud) => {
-      resultaat = voegTaakToe(inhoud, tekst, categorie, termijn, iso(vandaag()), wacht);
+      resultaat = voegTaakToe(inhoud, tekst, categorie, termijn, iso(vandaag()), schoneNaam(wacht || ""));
       return resultaat.tekst;
     });
     vervangTaken(nieuw);
-    el("nieuw-formulier").reset();
-    sluitNieuw();
-    location.hash = "#taken";
-    toon();
     const index = zoekTaak(resultaat.regelnummer);
-    meld(`Toegevoegd: ${index >= 0 ? stand.items[index].onderwerp : "nieuwe taak"}.`);
+    const onderwerp = index >= 0 ? stand.items[index].onderwerp : "nieuwe taak";
+    toon();
+    meld(`Toegevoegd: ${onderwerp}.`);
+    return onderwerp;
   } catch (fout) {
     meld(fout.message, true);
-  } finally {
-    el("nieuw-knop").disabled = false;
+    return null;
   }
+}
+
+async function bewaarNieuweTaak() {
+  el("nieuw-knop").disabled = true;
+  const gelukt = await schrijfNieuweTaak({
+    tekst: el("nieuw-tekst").value,
+    categorie: el("nieuw-categorie").value,
+    termijn: el("nieuw-termijn").value,
+    wacht: el("nieuw-wacht").value,
+  });
+  el("nieuw-knop").disabled = false;
+  if (!gelukt) return;
+  el("nieuw-formulier").reset();
+  el("snelveld").value = "";
+  toonSnel();
+  sluitNieuw();
+}
+
+// --- snel invoeren in één regel -------------------------------------------------------
+//
+// "Paul bellen over de printers #bns @Tom ma": #… is de categorie, @… op wie je
+// wacht, en de woorden op het einde de einddatum. Die vallen uit de tekst; de
+// rest blijft letterlijk. Ontbreekt er iets, dan opent het gewone formulier.
+
+const SNEL_CATEGORIE = {
+  paesmans: "Paesmans", p: "Paesmans",
+  bns: "BNS", b: "BNS",
+  persoonlijk: "Persoonlijk", pe: "Persoonlijk",
+};
+const WEEKDAGEN = { zo: 0, zondag: 0, ma: 1, maandag: 1, di: 2, dinsdag: 2, wo: 3, woensdag: 3,
+  do: 4, donderdag: 4, vr: 5, vrijdag: 5, za: 6, zaterdag: 6 };
+
+function plusDagen(dagen) {
+  const d = vandaag();
+  d.setDate(d.getDate() + dagen);
+  return iso(d);
+}
+
+// Leest een datum uit de laatste woorden. Geeft [datum, aantal woorden] of null.
+function datumOpEinde(woorden) {
+  const w = woorden.map((x) => x.toLowerCase().replace(/[.,;:!?]+$/, ""));
+  const n = w.length;
+  if (n >= 2 && w[n - 2] === "volgende" && w[n - 1] === "week") {
+    return [plusDagen(((8 - vandaag().getDay()) % 7) || 7), 2];
+  }
+  if (n >= 3 && w[n - 3] === "over" && /^\d+$/.test(w[n - 2]) && /^dagen?$/.test(w[n - 1])) {
+    return [plusDagen(Number(w[n - 2])), 3];
+  }
+  const laatste = w[n - 1];
+  if (!laatste) return null;
+  const vast = { vandaag: 0, morgen: 1, overmorgen: 2 }[laatste];
+  if (vast !== undefined) return [plusDagen(vast), 1];
+  if (laatste in WEEKDAGEN) {
+    return [plusDagen(((WEEKDAGEN[laatste] - vandaag().getDay() + 7) % 7) || 7), 1];
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(laatste) && !Number.isNaN(vanISO(laatste).getTime())) return [laatste, 1];
+  const m = laatste.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?$/);
+  if (m) {
+    const [dag, maand] = [Number(m[1]), Number(m[2])];
+    let jaar = m[3] ? Number(m[3]) : vandaag().getFullYear();
+    let datum = new Date(jaar, maand - 1, dag);
+    if (datum.getMonth() !== maand - 1 || datum.getDate() !== dag) return null;
+    if (!m[3] && datum < vandaag()) datum = new Date(++jaar, maand - 1, dag);
+    return [iso(datum), 1];
+  }
+  return null;
+}
+
+function leesSnel(regel) {
+  let categorie = "";
+  let wacht = "";
+  const woorden = [];
+  for (const woord of regel.trim().split(/\s+/).filter(Boolean)) {
+    const cat = woord.match(/^#([\p{L}]+)$/u);
+    const wie = woord.match(/^@([\p{L}][\p{L}'-]*)$/u);
+    if (cat && SNEL_CATEGORIE[cat[1].toLowerCase()]) categorie = SNEL_CATEGORIE[cat[1].toLowerCase()];
+    else if (wie) wacht = wie[1].replace(/-/g, " ");
+    else woorden.push(woord);
+  }
+  let termijn = "";
+  const datum = datumOpEinde(woorden);
+  if (datum) {
+    termijn = datum[0];
+    woorden.splice(woorden.length - datum[1]);
+    if (/^(tegen|op|voor)$/i.test(woorden[woorden.length - 1] || "")) woorden.pop();
+  }
+  return { tekst: woorden.join(" "), categorie, termijn, wacht };
+}
+
+function toonSnel() {
+  const regel = el("snelveld").value;
+  const vak = el("snel-voorbeeld");
+  vak.hidden = !regel.trim();
+  if (!regel.trim()) return;
+  const t = leesSnel(regel);
+  const delen = [
+    `Taak · ${t.categorie || "<em>geen categorie</em>"}`,
+    t.termijn ? `${korteDatum(t.termijn)} (${relatief(t.termijn)})` : "<em>geen einddatum</em>",
+  ];
+  if (t.wacht) {
+    const zelfde = [...stand.personen.values()].filter((p) => plat(p.voornaam) === plat(t.wacht));
+    const uitleg = naamNaarBestand(t.wacht) ? ""
+      : zelfde.length > 1 ? ` (meer mensen heten zo, schrijf bv. @${zelfde[0].titel.replace(/\s+/g, "-")})`
+      : " (niet in mensen/)";
+    delen.push(`wacht op ${ontsnap(t.wacht)}${ontsnap(uitleg)}`);
+  }
+  const nodig = [!t.categorie && "#paesmans, #bns of #persoonlijk", !t.termijn && "een datum op het einde, zoals morgen, vr of 21/12"]
+    .filter(Boolean);
+  vak.innerHTML = `<div class="soort">${delen.join(" · ")}</div><div>${opmaak(t.tekst) || "<em>nog geen tekst</em>"}</div>` +
+    (nodig.length ? `<div class="zacht klein">Nog nodig: ${nodig.join("; ")}. Of druk op Enter voor het formulier.</div>` : "");
+}
+
+async function bewaarSnel() {
+  const t = leesSnel(el("snelveld").value);
+  if (!t.tekst.trim()) return;
+  if (!volledig(t)) { openNieuw(t); return; }
+  el("snelknop").disabled = true;
+  const gelukt = await schrijfNieuweTaak(t);
+  el("snelknop").disabled = false;
+  if (gelukt) { el("snelveld").value = ""; toonSnel(); }
 }
 
 // --- gebeurtenissen ----------------------------------------------------------------------
@@ -1531,7 +1657,12 @@ el("melding").addEventListener("click", (g) => {
   if (g.target.id === "ongedaan") draaiTerug();
 });
 
-el("nieuwe-taak").addEventListener("click", openNieuw);
+el("nieuwe-taak").addEventListener("click", () => openNieuw());
+el("snelveld").addEventListener("input", toonSnel);
+el("snelformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarSnel();
+});
 el("nieuwe-belofte").addEventListener("click", () => openBelofte());
 el("belofte-sluiten").addEventListener("click", sluitBelofte);
 el("belofte-persoon").addEventListener("change", toonWieBelooft);

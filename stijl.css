@@ -453,3 +453,14 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 @media (max-width: 720px) {
   .tegel.stil { grid-column: 1 / -1; }
 }
+
+/* --- snel invoeren ------------------------------------------------------------------ */
+
+.snel { margin-bottom: 6px; flex-wrap: nowrap; }
+.snel input { flex: 1 1 auto; min-width: 0; }
+.snel .knop:disabled { opacity: 0.6; cursor: wait; }
+.snel-voorbeeld {
+  margin: 0 0 16px; padding: 6px 10px; border-left: 3px solid var(--accent);
+  background: var(--vlak); border-radius: 0 6px 6px 0; font-size: 0.9rem;
+}
+.snel-voorbeeld .soort { font-size: 0.75rem; color: var(--zacht); }
