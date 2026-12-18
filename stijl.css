@@ -43,6 +43,11 @@
 }
 
 * { box-sizing: border-box; }
+/* De balk is hoger op een iPhone die de app vanaf het beginscherm opent: dan
+   loopt hij onder de statusbalk en de notch door. */
+:root { --balk-hoogte: calc(52px + env(safe-area-inset-top)); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+a, button, summary, [data-item] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 [hidden] { display: none !important; }
 
 body {
@@ -55,6 +60,7 @@ body {
 /* --- balk bovenaan ------------------------------------------------------- */
 
 .balk {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--balk);
   color: var(--balk-tekst);
   position: sticky;
@@ -283,7 +289,7 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
 
 .detail {
   position: fixed;
-  top: 52px;
+  top: var(--balk-hoogte);
   right: 0;
   bottom: 0;
   width: min(30rem, 100%);
@@ -325,9 +331,10 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
 .velden dt { color: var(--zacht); }
 .velden dd { margin: 0; }
 .zacht { color: var(--zacht); font-size: 0.9rem; }
-.sluier { position: fixed; inset: 52px 0 0 0; background: rgba(0, 0, 0, 0.25); z-index: 9; }
+.sluier { position: fixed; inset: var(--balk-hoogte) 0 0 0; background: rgba(0, 0, 0, 0.25); z-index: 9; }
 
 footer { padding-top: 2rem; padding-bottom: 2rem; }
+
 
 /* --- gsm ------------------------------------------------------------------------------------ */
 
@@ -360,6 +367,8 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
     left: 0;
     width: 100%;
     max-height: 80vh;
+    max-height: 80dvh;
+    overscroll-behavior: contain;
     border-left: 0;
     border-top: 1px solid var(--lijn);
     border-radius: 14px 14px 0 0;
@@ -463,4 +472,24 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
   margin: 0 0 16px; padding: 6px 10px; border-left: 3px solid var(--accent);
   background: var(--vlak); border-radius: 0 6px 6px 0; font-size: 0.9rem;
 }
+.snel-namen { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.snel-namen .chip { cursor: pointer; }
 .snel-voorbeeld .soort { font-size: 0.75rem; color: var(--zacht); }
+
+/* --- iPhone ---------------------------------------------------------------------- */
+
+/* Een iPhone zoomt in op een veld met tekst kleiner dan 16px, en zoomt daarna
+   niet terug. Op de gsm zijn de velden daarom 16px, en de knoppen groot
+   genoeg voor een duim. De zijkanten wijken voor de notch als het toestel
+   gedraaid ligt. */
+@media (max-width: 720px) {
+  input, select, textarea,
+  .wachtformulier input, .notitieformulier textarea, .nieuwformulier textarea,
+  .filters select { font-size: 16px; }
+  main { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .knop, .knop-licht { min-height: 40px; }
+  .knop-rond { min-width: 40px; min-height: 40px; }
+  .chip { min-height: 34px; }
+  .snel-namen .chip { min-height: 38px; padding: 0.35rem 0.9rem; }
+  .knop-link { padding: 8px 0; }
+}

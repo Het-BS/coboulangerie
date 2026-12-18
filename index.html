@@ -4,8 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#16325c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Overzicht">
+  <meta name="format-detection" content="telephone=no">
   <title>Overzicht</title>
-  <link rel="stylesheet" href="stijl.css?v=2026-12-18l">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-18n">
 </head>
 <body>
   <header class="balk">
@@ -42,6 +47,7 @@
              placeholder="Snel een taak: tekst #bns @Tom morgen">
       <button type="submit" class="knop" id="snelknop">Toevoegen</button>
     </form>
+    <div id="snel-namen" class="snel-namen" hidden></div>
     <div id="snel-voorbeeld" class="snel-voorbeeld" hidden></div>
 
     <section id="paneel-vandaag" hidden>
@@ -192,6 +198,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-18l"></script>
+  <script src="app.js?v=2026-12-18n"></script>
 </body>
 </html>

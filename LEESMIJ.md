@@ -42,7 +42,9 @@ alleen code: de gegevens blijven in de kluis.
   `Paul bellen over de printers #bns @Tom ma`. `#paesmans`, `#bns` of
   `#persoonlijk` (of `#p`, `#b`, `#pe`) is de categorie, `@Naam` op wie je
   wacht (`@Tom-Smeyers` als de voornaam twee keer voorkomt), en de woorden op
-  het einde de einddatum: `vandaag`, `morgen`, `overmorgen`, een weekdag
+  het einde de einddatum. Typ je `@`, dan staan eronder de namen uit
+  `mensen/` om aan te tikken, met de volledige naam als de voornaam twee keer
+  voorkomt. De einddatum: `vandaag`, `morgen`, `overmorgen`, een weekdag
   (`ma`, `maandag`: de eerstvolgende), `21/12`, `21/12/2027`, `volgende week`
   (de maandag erna) of `over 3 dagen`. Een `tegen`, `op` of `voor` vlak ervoor
   valt mee weg. Die tekens en de datum gaan uit de tekst, de rest blijft
@@ -59,8 +61,10 @@ alleen code: de gegevens blijven in de kluis.
 
 - Beloftes: de open vinkjes onder `## Afspraken` in de notities in `mensen/`.
   Ze staan in de lijst onder "Beloftes", met de persoon erbij, en tellen mee
-  in de tegels. Afvinken en notities gaan daar via Obsidian of Claude, want
-  die notities zijn met de hand bijgehouden.
+  in de tegels. Afvinken kan in het detailpaneel: `- [ ]` wordt `- [x]`, met
+  `✅ JJJJ-MM-DD` vlak voor `[due:: …]` of anders op het einde van de tekst.
+  De belofte blijft in de notitie staan; "Ongedaan maken" draait het terug.
+  Notities bij een belofte gaan via Obsidian of Claude.
 - Een nieuwe belofte toevoegen met "+ Belofte", of vanuit de voorbereiding op
   een afspraak: persoon, wie het beloofde, de tekst, en een einddatum als die
   er is. Ze komt letterlijk onderaan `## Afspraken` in de notitie van die
@@ -85,6 +89,11 @@ alleen code: de gegevens blijven in de kluis.
   Die bestanden worden pas gelezen als je op de afspraak tikt.
 
 `dossiers/` en `paesmans/` hebben geen vinkjes; daar valt nog niets te lezen.
+
+- Op de gsm, en op een iPhone in het bijzonder: velden in 16px, zodat Safari
+  niet inzoomt bij het typen; knoppen groot genoeg voor een duim; en de balk
+  wijkt voor de notch als je de app vanaf het beginscherm opent (Safari →
+  Deel → Zet op beginscherm).
 
 ## Sleutel
 

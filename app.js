@@ -43,6 +43,18 @@ function zoekTaak(regelnummer) {
   return stand.items.findIndex((i) => i.bron === "taak" && i.regelnummer === regelnummer);
 }
 
+// Na het schrijven in een persoonsnotitie: haar beloftes opnieuw lezen.
+function vervangBeloftes(bestand, markdown) {
+  stand.items = [...stand.items.filter((i) => !(i.bron === "belofte" && i.bij === bestand)),
+    ...leesBeloftes(markdown, bestand, stand.mensen)];
+}
+
+// Na het schrijven: wat er in dat bestand stond, opnieuw lezen.
+function vervangNa(pad, markdown) {
+  if (pad === "taken.md") vervangTaken(markdown);
+  else vervangBeloftes(pad.replace(/^mensen\//, "").replace(/\.md$/, ""), markdown);
+}
+
 // --- sleutel op dit toestel ---------------------------------------------
 
 function leesSleutel() {
@@ -166,7 +178,7 @@ function zoekBlok(regels, eersteRegel, regelnummer) {
   let begin = regels[regelnummer - 1] === eersteRegel ? regelnummer - 1 : -1;
   if (begin === -1) {
     const treffers = regels.map((r, i) => (r === eersteRegel ? i : -1)).filter((i) => i !== -1);
-    if (treffers.length !== 1) throw new Error("Die taak staat niet meer zo in taken.md. Vernieuw eerst.");
+    if (treffers.length !== 1) throw new Error("Dat vinkje staat niet meer zo in het bestand. Vernieuw eerst.");
     begin = treffers[0];
   }
   let einde = begin + 1;
@@ -176,13 +188,15 @@ function zoekBlok(regels, eersteRegel, regelnummer) {
 
 // "- [ ]" wordt "- [x]", en vlak voor [cat:: …] komt "✅ JJJJ-MM-DD". Zo ziet
 // `sessie` dat de taak in de app afgewerkt is en haalt hij ze later weg.
-function vinkAf(markdown, eersteRegel, regelnummer, datum) {
+// Een belofte heeft geen [cat:: ]: daar komt het teken vlak voor [due:: ], of
+// anders op het einde van haar tekst. Ze blijft in de persoonsnotitie staan.
+function vinkAf(markdown, eersteRegel, regelnummer, datum, patronen = [/\[cat::/, /\[due::/]) {
   const regels = markdown.split("\n");
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
   regels[begin] = regels[begin].replace(/^- \[ \] /, "- [x] ");
   const teken = `✅ ${datum}`;
   const tot = eindeTaaktekst(regels, begin, einde);
-  const plek = [/\[cat::/, /\[due::/].map((patroon) => {
+  const plek = patronen.map((patroon) => {
     for (let i = begin; i < tot; i++) if (patroon.test(regels[i])) return [i, patroon];
     return null;
   }).find(Boolean);
@@ -1118,10 +1132,10 @@ function openDetail(index) {
     : `${korteDatum(i.bewogen)} (${relatiefTerug(i.bewogen)})${stilDagen(i) ? `, ${stilTekst(stilDagen(i))}` : ""}`;
   el("detail-bewogen").classList.toggle("stil", stilDagen(i) > 0);
   el("detail-bron").textContent = `${i.pad}, ${i.regelnummer ? `regel ${i.regelnummer}` : kaal(i.sectie || "")}` +
-    (i.bron === "belofte" || i.bron === "bns" ? " — alleen lezen, bijwerken in Obsidian" : "");
+    (i.bron === "bns" ? " — alleen lezen, bijwerken in Obsidian" : "");
   el("detail-tekst").innerHTML = opmaak(i.tekst);
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
-  el("afvinken").hidden = i.bron !== "taak" || i.af;
+  el("afvinken").hidden = (i.bron !== "taak" && i.bron !== "belofte") || i.af;
   el("afvinken").disabled = false;
   el("afvinken").dataset.item = String(index);
   const isTaak = i.bron === "taak" && !i.af;
@@ -1163,6 +1177,7 @@ function toon() {
   el("tegels").hidden = tab !== "taken";
   el("snelformulier").hidden = tab !== "vandaag" && tab !== "taken";
   el("snel-voorbeeld").hidden = el("snelformulier").hidden || !el("snelveld").value.trim();
+  if (el("snelformulier").hidden) el("snel-namen").hidden = true;
   if (tab === "vandaag") {
     toonVandaag();
   } else if (tab === "taken") {
@@ -1191,7 +1206,7 @@ async function laad() {
   el("vernieuwen").hidden = !heeftSleutel;
   el("vergeten").hidden = !heeftSleutel;
   if (!heeftSleutel) {
-    ["tegels", "snelformulier", "snel-voorbeeld", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
+    ["tegels", "snelformulier", "snel-namen", "snel-voorbeeld", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
     meld("");
     return;
   }
@@ -1239,22 +1254,24 @@ async function laad() {
 
 // --- afvinken en notities ------------------------------------------------------------
 
-let ongedaan = null; // { eersteRegel, regelnummer, onderwerp } van de laatste afvinking
+let ongedaan = null; // { pad, eersteRegel, regelnummer, onderwerp } van de laatste afvinking
 
 async function afvinken(index) {
   const item = stand.items[index];
   const sleutel = leesSleutel();
-  if (!item || item.af || !sleutel) return;
+  if (!item || item.af || !sleutel || (item.bron !== "taak" && item.bron !== "belofte")) return;
+  const belofte = item.bron === "belofte";
   el("afvinken").disabled = true;
   meld("Bezig met afvinken…");
   try {
     let resultaat;
-    const nieuw = await wijzigBestand("taken.md", sleutel, "Taak afgevinkt via de app", (tekst) => {
-      resultaat = vinkAf(tekst, item.eersteRegel, item.regelnummer, iso(vandaag()));
+    const bericht = belofte ? "Belofte afgevinkt via de app" : "Taak afgevinkt via de app";
+    const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (tekst) => {
+      resultaat = vinkAf(tekst, item.eersteRegel, item.regelnummer, iso(vandaag()), belofte ? [/\[due::/] : undefined);
       return resultaat.tekst;
     });
-    vervangTaken(nieuw);
-    ongedaan = { eersteRegel: resultaat.eersteRegel, regelnummer: resultaat.regelnummer, onderwerp: item.onderwerp };
+    vervangNa(item.pad, nieuw);
+    ongedaan = { pad: item.pad, eersteRegel: resultaat.eersteRegel, regelnummer: resultaat.regelnummer, onderwerp: item.onderwerp };
     sluitDetail();
     toon();
     el("melding").classList.remove("fout");
@@ -1273,9 +1290,9 @@ async function draaiTerug() {
   ongedaan = null;
   meld("Bezig met terugzetten…");
   try {
-    const nieuw = await wijzigBestand("taken.md", sleutel, "Afvinken via de app ongedaan gemaakt", (tekst) =>
+    const nieuw = await wijzigBestand(vorige.pad, sleutel, "Afvinken via de app ongedaan gemaakt", (tekst) =>
       maakOngedaan(tekst, vorige.eersteRegel, vorige.regelnummer).tekst);
-    vervangTaken(nieuw);
+    vervangNa(vorige.pad, nieuw);
     toon();
     meld(`Teruggezet: ${vorige.onderwerp}.`);
   } catch (fout) {
@@ -1566,6 +1583,42 @@ function toonSnel() {
     (nodig.length ? `<div class="zacht klein">Nog nodig: ${nodig.join("; ")}. Of druk op Enter voor het formulier.</div>` : "");
 }
 
+// Namen om aan te klikken terwijl je "@…" typt: de voornaam, of de volledige
+// naam met streepjes als die voornaam twee keer voorkomt.
+function snelNamen() {
+  const personen = [...stand.personen.values()];
+  return personen.map((p) =>
+    personen.filter((q) => plat(q.voornaam) === plat(p.voornaam)).length === 1 ? p.voornaam : p.titel.replace(/\s+/g, "-"));
+}
+
+function toonSuggesties() {
+  const veld = el("snelveld");
+  const vak = el("snel-namen");
+  const voor = veld.value.slice(0, veld.selectionStart ?? veld.value.length);
+  const m = voor.match(/(?:^|\s)@([\p{L}'-]*)$/u);
+  if (!m) { vak.hidden = true; vak.innerHTML = ""; return; }
+  const zoek = plat(m[1].replace(/-/g, " "));
+  const namen = snelNamen()
+    .filter((n) => plat(n.replace(/-/g, " ")).startsWith(zoek) || plat(n.replace(/-/g, " ")).split(" ").some((d) => d.startsWith(zoek)))
+    .sort((a, b) => a.localeCompare(b))
+    .slice(0, 8);
+  if (!namen.length || (namen.length === 1 && namen[0] === m[1])) { vak.hidden = true; vak.innerHTML = ""; return; }
+  vak.innerHTML = namen.map((n) => `<button type="button" class="chip" data-naam="${ontsnap(n)}">@${ontsnap(n)}</button>`).join("");
+  vak.hidden = false;
+}
+
+function kiesNaam(naam) {
+  const veld = el("snelveld");
+  const plek = veld.selectionStart ?? veld.value.length;
+  const voor = veld.value.slice(0, plek).replace(/@[\p{L}'-]*$/u, `@${naam} `);
+  const na = veld.value.slice(plek).replace(/^[\p{L}'-]*\s?/u, "");
+  veld.value = voor + na;
+  veld.focus();
+  veld.setSelectionRange(voor.length, voor.length);
+  toonSnel();
+  toonSuggesties();
+}
+
 async function bewaarSnel() {
   const t = leesSnel(el("snelveld").value);
   if (!t.tekst.trim()) return;
@@ -1573,7 +1626,7 @@ async function bewaarSnel() {
   el("snelknop").disabled = true;
   const gelukt = await schrijfNieuweTaak(t);
   el("snelknop").disabled = false;
-  if (gelukt) { el("snelveld").value = ""; toonSnel(); }
+  if (gelukt) { el("snelveld").value = ""; toonSnel(); toonSuggesties(); }
 }
 
 // --- gebeurtenissen ----------------------------------------------------------------------
@@ -1658,7 +1711,14 @@ el("melding").addEventListener("click", (g) => {
 });
 
 el("nieuwe-taak").addEventListener("click", () => openNieuw());
-el("snelveld").addEventListener("input", toonSnel);
+el("snelveld").addEventListener("input", () => { toonSnel(); toonSuggesties(); });
+el("snelveld").addEventListener("click", toonSuggesties);
+el("snelveld").addEventListener("keyup", (g) => { if (g.key.startsWith("Arrow")) toonSuggesties(); });
+el("snel-namen").addEventListener("mousedown", (g) => g.preventDefault());
+el("snel-namen").addEventListener("click", (g) => {
+  const knop = g.target.closest("[data-naam]");
+  if (knop) kiesNaam(knop.dataset.naam);
+});
 el("snelformulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarSnel();
