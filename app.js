@@ -628,6 +628,12 @@ function itemsOp(dag) {
     .sort((a, b) => (a.bron === b.bron ? 0 : a.bron === "afspraak" ? -1 : 1));
 }
 
+function soortInKalender(i) {
+  if (i.bron === "afspraak") return "Afspraak";
+  if (i.bron === "belofte") return `Belofte · ${i.door ? `door ${ontsnap(i.door)}` : "van jou"} · ${ontsnap(i.personen.join(", "))}`;
+  return `Einddatum taak · ${ontsnap(i.categorie || "Zonder")}`;
+}
+
 function toonKalender() {
   const eerste = stand.maand;
   el("maandnaam").textContent = `${MAANDEN[eerste.getMonth()]} ${eerste.getFullYear()}`;
@@ -663,7 +669,7 @@ function toonKalender() {
   const items = itemsOp(stand.gekozenDag);
   el("daglijst").innerHTML = items.length
     ? items.map((i) => `<li class="${i.bron === "afspraak" ? "afspraak" : "termijn"}" data-item="${stand.items.indexOf(i)}">
-        <div class="soort">${i.bron === "afspraak" ? "Afspraak" : `Einddatum taak · ${ontsnap(i.categorie || "Zonder")}`}</div>
+        <div class="soort">${soortInKalender(i)}</div>
         <div>${ontsnap(i.onderwerp)}</div></li>`).join("")
     : `<li class="leeg">Niets op deze dag.</li>`;
 }

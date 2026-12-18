@@ -30,6 +30,8 @@ alleen code: de gegevens blijven in de kluis.
   Ze staan in de lijst onder "Beloftes", met de persoon erbij, en tellen mee
   in de tegels. Alleen lezen: afvinken en notities gaan daar via Obsidian of
   Claude, want die notities zijn met de hand bijgehouden.
+  Een belofte van de ander heeft `[door:: Voornaam]`; zonder dat veld is ze
+  van jou. Beloftes met een einddatum staan ook in de kalender.
 - Een tabblad BNS met `paesmans/bns-werklijst.md`, per kopje open te klappen.
   Alleen lezen; *Afgerond* blijft weg.
 
