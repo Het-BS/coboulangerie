@@ -304,6 +304,18 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
   background: var(--vlak); color: var(--tekst); resize: vertical;
 }
 .notitieformulier .knop { align-self: flex-start; }
+.werkbalk { display: flex; gap: 10px; align-items: flex-start; }
+.werkbalk .filters { flex: 1 1 auto; min-width: 0; }
+.werkbalk > .knop { flex: none; }
+.nieuwformulier { flex-direction: column; align-items: stretch; gap: 6px; }
+.nieuwformulier label { font-size: 0.85rem; color: var(--zacht); margin-top: 6px; }
+.nieuwformulier textarea {
+  font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--lijn); border-radius: 6px;
+  background: var(--vlak); color: var(--tekst); resize: vertical;
+}
+.nieuwformulier input { flex: none; }
+.nieuwformulier .knop { align-self: flex-start; margin-top: 6px; }
+.nieuwformulier .knop:disabled { opacity: 0.6; cursor: wait; }
 #melding .knop-link { font-size: inherit; padding: 0; }
 .velden { display: grid; grid-template-columns: 7rem 1fr; gap: 6px 12px; margin: 12px 0; font-size: 0.9rem; }
 .velden dt { color: var(--zacht); }

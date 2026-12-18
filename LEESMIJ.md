@@ -21,7 +21,12 @@ alleen code: de gegevens blijven in de kluis.
   `- Notitie JJJJ-MM-DD UU:MM, via de app: …`. Bij het weghalen van de taak
   neemt `sessie` de notities mee naar de sessienotitie.
 
-Toevoegen en de andere bronnen komen later.
+- Een nieuwe taak toevoegen met "+ Taak": tekst, categorie en einddatum zijn
+  verplicht. Ze komt onderaan de sectie `## Open` in `taken.md`, letterlijk,
+  met "— JJJJ-MM-DD, eigen zeggen, via de app" erachter. `[[naam]]` in de
+  tekst koppelt een persoon.
+
+De andere bronnen (`mensen/`, `dossiers/`, `paesmans/`) komen later.
 
 ## Sleutel
 

@@ -207,6 +207,37 @@ function voegNotitieToe(markdown, eersteRegel, regelnummer, moment, tekst) {
   return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
 }
 
+// Een nieuwe taak komt onderaan de sectie "## Open", in dezelfde vorm als de
+// rest: tekst, herkomst, categorie en einddatum. De tekst blijft letterlijk;
+// alleen regeleinden worden spaties, want een taak is één opsommingsteken.
+function nieuweTaakRegels(tekst, categorie, termijn, datum) {
+  const woorden = [...tekst.replace(/\s+/g, " ").trim().split(" "), `— ${datum},`, "eigen", "zeggen,", "via", "de", "app"];
+  const regels = [];
+  let regel = "- [ ]";
+  for (const woord of woorden) {
+    if (regel.length + 1 + woord.length > 80 && regel.trim() !== "- [ ]") {
+      regels.push(regel);
+      regel = "     ";
+    }
+    regel += ` ${woord}`;
+  }
+  regels.push(`${regel} [cat:: ${categorie}] [due:: ${termijn}]`);
+  return regels;
+}
+
+function voegTaakToe(markdown, tekst, categorie, termijn, datum) {
+  const regels = markdown.split("\n");
+  const kop = regels.findIndex((r) => /^## Open\s*$/.test(r));
+  if (kop === -1) throw new Error("taken.md heeft geen sectie \"## Open\" meer. Er is niets weggeschreven.");
+  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  while (einde > kop + 1 && regels[einde - 1].trim() === "") einde--;
+  const nieuw = nieuweTaakRegels(tekst, categorie, termijn, datum);
+  const witregel = einde === kop + 1 ? [""] : [];
+  regels.splice(einde, 0, ...witregel, ...nieuw);
+  return { tekst: regels.join("\n"), regelnummer: einde + witregel.length + 1 };
+}
+
 // --- notities lezen ------------------------------------------------------------
 
 // Een regel "- [ ] " zonder inspringing begint een item. De ingesprongen
@@ -671,6 +702,51 @@ async function bewaarNotitie(index) {
   }
 }
 
+// --- een nieuwe taak ------------------------------------------------------------------
+
+function openNieuw() {
+  sluitDetail();
+  const keuze = CATEGORIEEN.includes(stand.categorie) ? stand.categorie : "";
+  el("nieuw-categorie").value = keuze;
+  el("nieuw-termijn").min = iso(vandaag());
+  el("nieuw").hidden = false;
+  el("sluier").hidden = false;
+  el("nieuw-tekst").focus();
+}
+
+function sluitNieuw() {
+  el("nieuw").hidden = true;
+  if (el("detail").hidden) el("sluier").hidden = true;
+}
+
+async function bewaarNieuweTaak() {
+  const sleutel = leesSleutel();
+  const tekst = el("nieuw-tekst").value;
+  const categorie = el("nieuw-categorie").value;
+  const termijn = el("nieuw-termijn").value;
+  if (!sleutel || !tekst.trim() || !CATEGORIEEN.includes(categorie) || !/^\d{4}-\d{2}-\d{2}$/.test(termijn)) return;
+  el("nieuw-knop").disabled = true;
+  meld("Bezig met toevoegen…");
+  try {
+    let resultaat;
+    const nieuw = await wijzigBestand("taken.md", sleutel, "Taak toegevoegd via de app", (inhoud) => {
+      resultaat = voegTaakToe(inhoud, tekst, categorie, termijn, iso(vandaag()));
+      return resultaat.tekst;
+    });
+    vervangTaken(nieuw);
+    el("nieuw-formulier").reset();
+    sluitNieuw();
+    location.hash = "#taken";
+    toon();
+    const index = zoekTaak(resultaat.regelnummer);
+    meld(`Toegevoegd: ${index >= 0 ? stand.items[index].onderwerp : "nieuwe taak"}.`);
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("nieuw-knop").disabled = false;
+  }
+}
+
 // --- gebeurtenissen ----------------------------------------------------------------------
 
 el("sleutelformulier").addEventListener("submit", (gebeurtenis) => {
@@ -748,10 +824,22 @@ el("melding").addEventListener("click", (g) => {
   if (g.target.id === "ongedaan") draaiTerug();
 });
 
+el("nieuwe-taak").addEventListener("click", openNieuw);
+el("nieuw-sluiten").addEventListener("click", sluitNieuw);
+el("nieuw-formulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarNieuweTaak();
+});
+
 el("detail-sluiten").addEventListener("click", sluitDetail);
-el("sluier").addEventListener("click", sluitDetail);
+el("sluier").addEventListener("click", () => {
+  sluitDetail();
+  sluitNieuw();
+});
 document.addEventListener("keydown", (g) => {
-  if (g.key === "Escape") sluitDetail();
+  if (g.key !== "Escape") return;
+  sluitDetail();
+  sluitNieuw();
 });
 
 laad();

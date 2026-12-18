@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#16325c">
   <title>Overzicht</title>
-  <link rel="stylesheet" href="stijl.css?v=2026-12-18b">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-18c">
 </head>
 <body>
   <header class="balk">
@@ -38,7 +38,10 @@
     <section id="tegels" class="tegels" hidden></section>
 
     <section id="paneel-taken" hidden>
-      <div class="filters" id="filters"></div>
+      <div class="werkbalk">
+        <div class="filters" id="filters"></div>
+        <button type="button" class="knop" id="nieuwe-taak">+ Taak</button>
+      </div>
       <div class="kaart lijstkaart">
         <table class="tabel" id="tabel">
           <thead>
@@ -103,12 +106,34 @@
       </form>
     </div>
   </aside>
+  <aside id="nieuw" class="detail" hidden>
+    <div class="detail-kop">
+      <h2>Nieuwe taak</h2>
+      <button type="button" class="knop-rond" id="nieuw-sluiten" aria-label="Sluiten">×</button>
+    </div>
+    <form id="nieuw-formulier" class="nieuwformulier">
+      <label for="nieuw-tekst">Wat moet er gebeuren</label>
+      <textarea id="nieuw-tekst" rows="4" required
+                placeholder="Zoals je het zelf zou opschrijven. [[naam]] koppelt een persoon."></textarea>
+      <label for="nieuw-categorie">Categorie</label>
+      <select id="nieuw-categorie" required>
+        <option value="" disabled selected>Kies…</option>
+        <option>Paesmans</option>
+        <option>BNS</option>
+        <option>Persoonlijk</option>
+      </select>
+      <label for="nieuw-termijn">Einddatum</label>
+      <input id="nieuw-termijn" type="date" required>
+      <p class="zacht">Komt onderaan taken.md, met "eigen zeggen, via de app" en de datum van vandaag.</p>
+      <button type="submit" class="knop" id="nieuw-knop">Toevoegen</button>
+    </form>
+  </aside>
   <div id="sluier" class="sluier" hidden></div>
 
   <footer>
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-18b"></script>
+  <script src="app.js?v=2026-12-18c"></script>
 </body>
 </html>
