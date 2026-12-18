@@ -1,4 +1,4 @@
-// Oven, het overzicht van de kluis: leest taken.md, agenda.md en de lijst met mensen
+// Cooven, het overzicht van de kluis: leest taken.md, agenda.md en de lijst met mensen
 // uit de Copain-repo via de API van GitHub, en toont ze als
 // takenlijst en kalender. Een taak afvinken schrijft terug naar taken.md.
 
