@@ -22,6 +22,8 @@ const stand = {
   maand: null, // Date op de eerste van de maand
   gekozenDag: null, // "JJJJ-MM-DD"
   mensen: new Set(),
+  werklijst: null, // kopjes uit paesmans/bns-werklijst.md
+  werklijstOpen: new Set(),
 };
 
 // Na het schrijven: de taken opnieuw lezen uit de tekst die net weggeschreven is.
@@ -282,6 +284,7 @@ function leesLijst(markdown, bron, mensen) {
 
     return {
       bron,
+      pad: { taak: "taken.md", afspraak: "agenda.md" }[bron] || "",
       regelnummer: item.regelnummer,
       eersteRegel: item.regel,
       af: item.af,
@@ -318,6 +321,93 @@ function personenIn(tekst, mensen) {
     if (!namen.includes(naam)) namen.push(naam);
   }
   return namen;
+}
+
+// Open afspraken in een persoonsnotitie: de vinkjes onder "## Afspraken".
+// Ze worden alleen gelezen; die notities werk je bij in Obsidian of met Claude.
+function leesBeloftes(markdown, bestand, mensen) {
+  const regels = markdown.split(/\r?\n/);
+  const begin = regels.findIndex((r) => /^## Afspraken\s*$/.test(r));
+  if (begin === -1) return [];
+  let einde = regels.findIndex((r, i) => i > begin && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  const stuk = regels.slice(begin + 1, einde).join("\n");
+  const naam = bestand.split("-")[0].replace(/^./, (l) => l.toUpperCase());
+  return leesLijst(stuk, "belofte", mensen)
+    .filter((i) => !i.af)
+    .map((i) => ({
+      ...i,
+      pad: `mensen/${bestand}.md`,
+      regelnummer: i.regelnummer + begin + 1,
+      categorie: "Beloftes",
+      personen: i.personen.includes(naam) || i.personen.some((p) => p.startsWith(naam)) ? i.personen : [naam, ...i.personen],
+    }));
+}
+
+// De werklijst met BNS, per kopje. Alleen lezen. "Afgerond" blijft weg.
+function leesWerklijst(markdown) {
+  const tekst = markdown.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<!--[\s\S]*?-->/g, "");
+  const secties = [];
+  let sectie = null;
+  let blok = null; // { soort: "alinea" | "punt", regels: [] }
+  const sluit = () => { if (blok && sectie) sectie.blokken.push(blok); blok = null; };
+  for (const regel of tekst.split(/\r?\n/)) {
+    const kop = regel.match(/^## (.+)$/);
+    if (kop) {
+      sluit();
+      sectie = { titel: kop[1].trim(), blokken: [] };
+      secties.push(sectie);
+    } else if (!sectie) {
+      continue;
+    } else if (/^- /.test(regel)) {
+      sluit();
+      blok = { soort: "punt", regels: [regel.slice(2)] };
+    } else if (regel.trim() === "") {
+      if (blok && blok.soort === "alinea") sluit();
+    } else if (blok && blok.soort === "punt" && /^\s+\S/.test(regel)) {
+      blok.regels.push(regel);
+    } else {
+      if (!blok || blok.soort !== "alinea") { sluit(); blok = { soort: "alinea", regels: [] }; }
+      blok.regels.push(regel.trim());
+    }
+  }
+  sluit();
+  return secties.filter((s) => !/^Afgerond/i.test(s.titel) && s.blokken.length);
+}
+
+// Een punt met eventueel ingesprongen deelpunten eronder.
+function puntHtml(regels) {
+  const hoofd = [];
+  const deel = [];
+  for (const r of regels) {
+    if (/^\s+- /.test(r)) deel.push(r.replace(/^\s+- /, ""));
+    else if (deel.length) deel[deel.length - 1] += ` ${r.trim()}`;
+    else hoofd.push(r.trim());
+  }
+  const onder = deel.length ? `<ul>${deel.map((d) => `<li>${opmaak(d)}</li>`).join("")}</ul>` : "";
+  return `<li>${opmaak(hoofd.join(" "))}${onder}</li>`;
+}
+
+function toonWerklijst() {
+  if (!stand.werklijst) {
+    el("werklijst").innerHTML = `<p class="leeg">De werklijst kon niet gelezen worden.</p>`;
+    return;
+  }
+  el("werklijst").innerHTML = stand.werklijst.map((s, n) => {
+    const punten = s.blokken.filter((b) => b.soort === "punt").length;
+    const inhoud = [];
+    let lijst = [];
+    const leeg = () => { if (lijst.length) inhoud.push(`<ul>${lijst.join("")}</ul>`); lijst = []; };
+    for (const b of s.blokken) {
+      if (b.soort === "punt") lijst.push(puntHtml(b.regels));
+      else { leeg(); inhoud.push(`<p>${opmaak(b.regels.join(" "))}</p>`); }
+    }
+    leeg();
+    const open = stand.werklijstOpen.has(s.titel) ? " open" : "";
+    return `<details class="kaart sectie"${open} data-sectie="${ontsnap(s.titel)}">
+      <summary><span>${opmaak(s.titel)}</span><span class="aantal">${punten || ""}</span></summary>
+      <div class="sectie-inhoud">${inhoud.join("")}</div></details>`;
+  }).join("");
 }
 
 // --- opmaak ---------------------------------------------------------------------------
@@ -398,7 +488,7 @@ function toestand(tekst) {
 
 // --- selecties ------------------------------------------------------------------------
 
-const openTaken = () => stand.items.filter((i) => i.bron === "taak" && !i.af);
+const openTaken = () => stand.items.filter((i) => (i.bron === "taak" || i.bron === "belofte") && !i.af);
 const openAfspraken = () => stand.items.filter((i) => i.bron === "afspraak" && !i.af);
 
 const TEGELS = [
@@ -439,6 +529,7 @@ function toonFilters() {
   const taken = openTaken();
   const telCat = (c) => taken.filter((i) => (i.categorie || "Zonder") === c).length;
   const cats = [...CATEGORIEEN];
+  if (telCat("Beloftes")) cats.push("Beloftes");
   if (telCat("Zonder")) cats.push("Zonder");
   const chips = [["alle", `Alle (${taken.length})`], ...cats.map((c) => [c, `${c} (${telCat(c)})`])]
     .map(([waarde, label]) =>
@@ -450,6 +541,10 @@ function toonFilters() {
     ...personen.map((p) => `<option value="${ontsnap(p)}"${stand.persoon === p ? " selected" : ""}>${ontsnap(p)}</option>`)].join("");
 
   el("filters").innerHTML = `${chips}<select id="persoonkeuze" aria-label="Persoon">${keuzes}</select>`;
+}
+
+function soortBadge(i) {
+  return i.bron === "afspraak" ? `<span class="badge">Afspraak</span>` : badge(i.categorie);
 }
 
 function badge(categorie) {
@@ -466,13 +561,13 @@ function toonTabel() {
       ? `${korteDatum(i.termijn)}<span class="datum-zacht">${relatief(i.termijn)}</span>`
       : "—";
     const meta = [
-      i.bron === "taak" ? badge(i.categorie) : `<span class="badge">Afspraak</span>`,
+      soortBadge(i),
       i.termijn ? `<span class="${t}">${korteDatum(i.termijn)} · ${relatief(i.termijn)}</span>` : "",
       i.personen.length ? `<span>${ontsnap(i.personen.join(", "))}</span>` : "",
     ].join("");
     return `<tr data-item="${index}">
       <td><div class="onderwerp">${ontsnap(i.onderwerp)}</div><div class="mobiel-meta">${meta}</div></td>
-      <td class="kol-cat">${i.bron === "taak" ? badge(i.categorie) : `<span class="badge">Afspraak</span>`}</td>
+      <td class="kol-cat">${soortBadge(i)}</td>
       <td class="kol-persoon">${ontsnap(i.personen.join(", ")) || "—"}</td>
       <td class="kol-datum ${t}">${datum}</td>
     </tr>`;
@@ -534,11 +629,12 @@ function toonKalender() {
 function openDetail(index) {
   const i = stand.items[index];
   if (!i) return;
-  el("detail-cat").innerHTML = i.bron === "taak" ? badge(i.categorie) : `<span class="badge">Afspraak</span>`;
+  el("detail-cat").innerHTML = soortBadge(i);
   el("detail-titel").textContent = i.onderwerp;
   el("detail-datum").textContent = i.termijn ? `${korteDatum(i.termijn)} (${relatief(i.termijn)})` : "—";
   el("detail-persoon").textContent = i.personen.join(", ") || "—";
-  el("detail-bron").textContent = `${i.bron === "taak" ? "taken.md" : "agenda.md"}, regel ${i.regelnummer}`;
+  el("detail-bron").textContent = `${i.pad}, regel ${i.regelnummer}` +
+    (i.bron === "belofte" ? " — alleen lezen, bijwerken in Obsidian" : "");
   el("detail-tekst").innerHTML = opmaak(i.tekst);
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
   el("afvinken").hidden = i.bron !== "taak" || i.af;
@@ -562,7 +658,7 @@ function sluitDetail() {
 // --- tabbladen -----------------------------------------------------------------------------
 
 function huidigTab() {
-  return location.hash === "#kalender" ? "kalender" : "taken";
+  return { "#kalender": "kalender", "#bns": "bns" }[location.hash] || "taken";
 }
 
 function toon() {
@@ -571,13 +667,16 @@ function toon() {
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("actief", a.dataset.tab === tab));
   el("paneel-taken").hidden = tab !== "taken";
   el("paneel-kalender").hidden = tab !== "kalender";
+  el("paneel-bns").hidden = tab !== "bns";
   el("tegels").hidden = tab !== "taken";
   if (tab === "taken") {
     toonTegels();
     toonFilters();
     toonTabel();
-  } else {
+  } else if (tab === "kalender") {
     toonKalender();
+  } else {
+    toonWerklijst();
   }
 }
 
@@ -596,7 +695,7 @@ async function laad() {
   el("vernieuwen").hidden = !heeftSleutel;
   el("vergeten").hidden = !heeftSleutel;
   if (!heeftSleutel) {
-    ["tegels", "paneel-taken", "paneel-kalender"].forEach((id) => (el(id).hidden = true));
+    ["tegels", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
     meld("");
     return;
   }
@@ -612,7 +711,15 @@ async function laad() {
       map.filter((b) => b.name.endsWith(".md") && b.name !== "index.md").map((b) => b.name.slice(0, -3))
     );
     stand.mensen = mensen;
-    stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen)];
+
+    // De persoonsnotities en de werklijst: lukt er één niet, dan valt alleen die weg.
+    const [beloftes, werklijst] = await Promise.all([
+      Promise.all([...mensen].map((naam) =>
+        vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => leesBeloftes(t, naam, mensen)).catch(() => []))),
+      vraagGitHub("paesmans/bns-werklijst.md", sleutel).then(leesWerklijst).catch(() => null),
+    ]);
+    stand.werklijst = werklijst;
+    stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat()];
     if (!stand.maand) {
       const nu = vandaag();
       stand.maand = new Date(nu.getFullYear(), nu.getMonth(), 1);
@@ -830,6 +937,13 @@ el("nieuw-formulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarNieuweTaak();
 });
+
+el("werklijst").addEventListener("toggle", (g) => {
+  const titel = g.target.dataset && g.target.dataset.sectie;
+  if (!titel) return;
+  if (g.target.open) stand.werklijstOpen.add(titel);
+  else stand.werklijstOpen.delete(titel);
+}, true);
 
 el("detail-sluiten").addEventListener("click", sluitDetail);
 el("sluier").addEventListener("click", () => {

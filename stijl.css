@@ -16,6 +16,7 @@
   --cat-bns: #0a7a6e;
   --cat-persoonlijk: #a0538a;
   --cat-zonder: #777777;
+  --cat-beloftes: #7a5c00;
   --schaduw: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 @media (prefers-color-scheme: dark) {
@@ -36,6 +37,7 @@
     --cat-bns: #5fcdbf;
     --cat-persoonlijk: #e39ccf;
     --cat-zonder: #a3a3a3;
+    --cat-beloftes: #e0c060;
     --schaduw: none;
   }
 }
@@ -226,6 +228,7 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
 .badge.paesmans { --cat: var(--cat-paesmans); }
 .badge.bns { --cat: var(--cat-bns); }
 .badge.persoonlijk { --cat: var(--cat-persoonlijk); }
+.badge.beloftes { --cat: var(--cat-beloftes); }
 
 /* --- kalender ------------------------------------------------------------------------ */
 
@@ -362,3 +365,21 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
 }
+
+/* --- beloftes en de werklijst met BNS ---------------------------------------------------- */
+
+.sectie { padding: 0; margin-bottom: 10px; }
+.sectie summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 16px; cursor: pointer; font-weight: 600; list-style: none;
+}
+.sectie summary::-webkit-details-marker { display: none; }
+.sectie summary::before { content: "›"; color: var(--zacht); margin-right: 4px; transition: transform 0.15s; }
+.sectie[open] summary::before { transform: rotate(90deg); }
+.sectie summary span:first-of-type { flex: 1; }
+.sectie .aantal { color: var(--zacht); font-weight: 400; font-size: 0.85rem; }
+.sectie-inhoud { padding: 0 16px 12px; font-size: 0.92rem; line-height: 1.45; }
+.sectie-inhoud ul { padding-left: 1.2rem; margin: 6px 0; }
+.sectie-inhoud li { margin-bottom: 6px; }
+.sectie-inhoud li ul li { margin-bottom: 2px; }
+.sectie-inhoud p { margin: 6px 0; }

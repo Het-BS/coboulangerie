@@ -26,7 +26,14 @@ alleen code: de gegevens blijven in de kluis.
   met "— JJJJ-MM-DD, eigen zeggen, via de app" erachter. `[[naam]]` in de
   tekst koppelt een persoon.
 
-De andere bronnen (`mensen/`, `dossiers/`, `paesmans/`) komen later.
+- Beloftes: de open vinkjes onder `## Afspraken` in de notities in `mensen/`.
+  Ze staan in de lijst onder "Beloftes", met de persoon erbij, en tellen mee
+  in de tegels. Alleen lezen: afvinken en notities gaan daar via Obsidian of
+  Claude, want die notities zijn met de hand bijgehouden.
+- Een tabblad BNS met `paesmans/bns-werklijst.md`, per kopje open te klappen.
+  Alleen lezen; *Afgerond* blijft weg.
+
+`dossiers/` en `paesmans/` hebben geen vinkjes; daar valt nog niets te lezen.
 
 ## Sleutel
 
