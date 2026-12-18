@@ -897,6 +897,57 @@ function toonVoorbereiding(afspraak) {
   }
 }
 
+// --- scherm Vandaag -------------------------------------------------------------------
+//
+// Waarmee de app opent: wat te laat is, wat vandaag en deze week afloopt, en de
+// beloftes die je zelf deed. Taken en beloftes, plus de afspraken van vandaag en
+// deze week. Een tik opent het gewone detailpaneel.
+
+function vandaagRegel(i) {
+  const datum = i.termijn
+    ? ` · <span class="${toestand(i.termijn)}">${korteDatum(i.termijn)}, ${relatief(i.termijn)}</span>`
+    : "";
+  return `<li class="${stipSoort(i)}" data-item="${stand.items.indexOf(i)}">
+    <div class="soort">${soortInKalender(i)}${datum}</div>
+    <div>${ontsnap(i.onderwerp)}</div></li>`;
+}
+
+function vandaagBlok(titel, soort, items, leeg, uitleg = "") {
+  const lijst = items.length
+    ? items.map(vandaagRegel).join("")
+    : `<li class="leeg">${leeg}</li>`;
+  return `<div class="kaart vandaag-blok ${soort}">
+    <h2>${titel} <span class="aantal">${items.length}</span></h2>
+    ${uitleg ? `<p class="zacht uitleg">${uitleg}</p>` : ""}
+    <ul class="daglijst">${lijst}</ul></div>`;
+}
+
+function toonVandaag() {
+  const nu = vandaag();
+  el("vandaag-titel").textContent = `${DAGEN_VOLUIT[nu.getDay()]} ${nu.getDate()} ${MAANDEN[nu.getMonth()]}`;
+
+  const opDatum = (a, b) => a.termijn.localeCompare(b.termijn) ||
+    (a.bron === b.bron ? 0 : a.bron === "afspraak" ? -1 : 1);
+  const metTermijn = [...openTaken(), ...openAfspraken()].filter((i) => i.termijn);
+  const teLaat = openTaken().filter((i) => i.termijn && dagenTot(i.termijn) < 0).sort(opDatum);
+  const vandaagItems = metTermijn.filter((i) => dagenTot(i.termijn) === 0).sort(opDatum);
+  const week = metTermijn.filter((i) => dagenTot(i.termijn) >= 1 && dagenTot(i.termijn) <= 7).sort(opDatum);
+
+  // Beloftes die je deed: zonder [door:: ]. Wat hierboven al staat, komt niet nog eens.
+  const getoond = new Set([...teLaat, ...vandaagItems, ...week]);
+  const eigen = openTaken()
+    .filter((i) => i.bron === "belofte" && !i.door && !getoond.has(i))
+    .sort((a, b) => (a.termijn || "9999").localeCompare(b.termijn || "9999"));
+
+  el("vandaag-blokken").innerHTML = [
+    vandaagBlok("Te laat", "te-laat", teLaat, "Niets te laat."),
+    vandaagBlok("Vandaag", "vandaag", vandaagItems, "Niets dat vandaag afloopt."),
+    vandaagBlok("Deze week", "week", week, "Niets in de komende zeven dagen."),
+    vandaagBlok("Beloftes die je deed", "beloftes", eigen, "Geen andere open beloftes van jou.",
+      "Open beloftes uit <code>mensen/</code> zonder <code>[door:: ]</code>. Die met een termijn tot over een week staan hierboven."),
+  ].join("");
+}
+
 // --- detailpaneel ------------------------------------------------------------------------
 
 function openDetail(index) {
@@ -932,18 +983,21 @@ function sluitDetail() {
 // --- tabbladen -----------------------------------------------------------------------------
 
 function huidigTab() {
-  return { "#kalender": "kalender", "#bns": "bns" }[location.hash] || "taken";
+  return { "#taken": "taken", "#kalender": "kalender", "#bns": "bns" }[location.hash] || "vandaag";
 }
 
 function toon() {
   if (!stand.items.length) return;
   const tab = huidigTab();
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("actief", a.dataset.tab === tab));
+  el("paneel-vandaag").hidden = tab !== "vandaag";
   el("paneel-taken").hidden = tab !== "taken";
   el("paneel-kalender").hidden = tab !== "kalender";
   el("paneel-bns").hidden = tab !== "bns";
   el("tegels").hidden = tab !== "taken";
-  if (tab === "taken") {
+  if (tab === "vandaag") {
+    toonVandaag();
+  } else if (tab === "taken") {
     toonTegels();
     toonFilters();
     toonTabel();
@@ -969,7 +1023,7 @@ async function laad() {
   el("vernieuwen").hidden = !heeftSleutel;
   el("vergeten").hidden = !heeftSleutel;
   if (!heeftSleutel) {
-    ["tegels", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
+    ["tegels", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
     meld("");
     return;
   }

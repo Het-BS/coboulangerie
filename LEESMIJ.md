@@ -7,6 +7,10 @@ alleen code: de gegevens blijven in de kluis.
 ## Wat hij nu doet
 
 - `taken.md`, `agenda.md` en de lijst in `mensen/` lezen van `main`.
+- Het scherm Vandaag, waarmee de app opent: blokken Te laat, Vandaag (met de
+  afspraken van vandaag), Deze week (de zeven dagen erna) en Beloftes die je
+  deed (open beloftes zonder `[door:: ]` die nog niet hoger staan). Een tik
+  opent het gewone detailpaneel.
 - Tegels met wat te laat is, vandaag, deze week en de afspraken van deze week.
 - De open taken als lijst, te filteren op categorie (`[cat:: …]` in de taak)
   en op persoon (links naar `mensen/`). Een klik toont de volledige tekst en
