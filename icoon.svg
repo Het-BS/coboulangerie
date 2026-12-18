@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="#16325c"/>
-  <!-- één vlak: koepel, voorkant en vloer, met de boog als opening -->
+  <!-- één vlak: dak, voorkant en vloer, met de boog als opening -->
   <path fill="#efe4d0" fill-rule="evenodd" d="
-    M6 48.5 a2.5 2.5 0 0 1 2.5 -2.5 H9 V29 a3 3 0 0 1 3 -3 H14.6 a18 15 0 0 1 34.8 0 H52 a3 3 0 0 1 3 3 V46 h0.5 a2.5 2.5 0 0 1 0 5 H8.5 a2.5 2.5 0 0 1 -2.5 -2.5 Z
+    M6 48.5 a2.5 2.5 0 0 1 2.5 -2.5 H9 V29 a3 3 0 0 1 3 -3 H13 L32 13 L51 26 H52 a3 3 0 0 1 3 3 V46 h0.5 a2.5 2.5 0 0 1 0 5 H8.5 a2.5 2.5 0 0 1 -2.5 -2.5 Z
     M17 46 V42 a15 12 0 0 1 30 0 V46 Z"/>
 </svg>
