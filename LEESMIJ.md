@@ -126,6 +126,6 @@ intrekken zonder de andere te raken.
 Drie bestanden, geen bouwstap, geen bibliotheken: `index.html`, `stijl.css`,
 `app.js`. Lokaal bekijken kan met `python3 -m http.server`.
 
-Het icoon, een ovenmond met gloed, staat in `icoon.svg` voor de browser. De
+Het icoon, een oven in één beige vlak op het blauw, staat in `icoon.svg` voor de browser. De
 gsm krijgt `icoon-180.png` (iPhone) en `icoon-192.png` (Android), getekend
 uit dezelfde SVG. Pas je de SVG aan, maak dan ook de twee PNG's opnieuw.
