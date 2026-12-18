@@ -88,6 +88,14 @@ alleen code: de gegevens blijven in de kluis.
   - in het dagboek: de nieuwste 30 dagnotities, alleen via een link.
   Die bestanden worden pas gelezen als je op de afspraak tikt.
 
+- Een gedachte vastleggen met "Gedachte" (✎ op de gsm) bovenaan. Ze komt
+  letterlijk onderaan `## Hersenspinsels` in de dagnotitie van vandaag, onder
+  `Via de app, UU:MM:`, zoals Claude dat doet met "Via gesprek met Claude".
+  Bestaat de dagnotitie nog niet, dan komt ze uit `sjablonen/dag.md`. Er wordt
+  alleen toegevoegd, nooit iets veranderd. Dicteren kan met de microfoon van
+  het toetsenbord. Wat je typt blijft op het toestel bewaard tot het
+  weggeschreven is.
+
 `dossiers/` en `paesmans/` hebben geen vinkjes; daar valt nog niets te lezen.
 
 - Op de gsm, en op een iPhone in het bijzonder: velden in 16px, zodat Safari

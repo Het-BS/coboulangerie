@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="Overzicht">
   <meta name="format-detection" content="telephone=no">
   <title>Overzicht</title>
-  <link rel="stylesheet" href="stijl.css?v=2026-12-18n">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-18o">
 </head>
 <body>
   <header class="balk">
@@ -22,6 +22,7 @@
         <a href="#kalender" data-tab="kalender">Kalender</a>
         <a href="#bns" data-tab="bns">BNS</a>
       </nav>
+      <button id="gedachte-open" class="knop-licht" type="button" aria-label="Gedachte" hidden><span class="lang">Gedachte</span><span class="kort" aria-hidden="true">✎</span></button>
       <button id="vernieuwen" class="knop-licht" type="button" aria-label="Vernieuwen" hidden><span class="lang">Vernieuwen</span><span class="kort" aria-hidden="true">↻</span></button>
     </div>
   </header>
@@ -191,6 +192,19 @@
       <button type="submit" class="knop" id="belofte-knop">Toevoegen</button>
     </form>
   </aside>
+  <aside id="gedachte" class="detail" hidden>
+    <div class="detail-kop">
+      <h2>Gedachte</h2>
+      <button type="button" class="knop-rond" id="gedachte-sluiten" aria-label="Sluiten">×</button>
+    </div>
+    <form id="gedachte-formulier" class="nieuwformulier">
+      <label for="gedachte-tekst">Wat er door je hoofd gaat</label>
+      <textarea id="gedachte-tekst" rows="6" required
+                placeholder="Typ of dicteer met de microfoon van het toetsenbord."></textarea>
+      <p class="zacht">Komt letterlijk onderaan "Hersenspinsels" in de dagnotitie van vandaag, met "Via de app" en het uur erboven. Er wordt niets aan verbeterd.</p>
+      <button type="submit" class="knop" id="gedachte-knop">Bewaren</button>
+    </form>
+  </aside>
   <datalist id="namen"></datalist>
   <div id="sluier" class="sluier" hidden></div>
 
@@ -198,6 +212,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-18n"></script>
+  <script src="app.js?v=2026-12-18o"></script>
 </body>
 </html>
