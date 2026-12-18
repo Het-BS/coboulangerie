@@ -1,5 +1,5 @@
-// Overzicht van de kluis: leest taken.md, agenda.md en de lijst met mensen
-// uit de Copain-repo via de Contents-API van GitHub, en toont ze als
+// Oven, het overzicht van de kluis: leest taken.md, agenda.md en de lijst met mensen
+// uit de Copain-repo via de API van GitHub, en toont ze als
 // takenlijst en kalender. Een taak afvinken schrijft terug naar taken.md.
 
 const KLUIS = {
@@ -8,6 +8,8 @@ const KLUIS = {
   tak: "main",
 };
 
+// De app heette eerst Overzicht. De namen in de opslag blijven, anders is de
+// sleutel op elk toestel weg.
 const SLEUTEL_OPSLAG = "overzicht.sleutel";
 
 const CATEGORIEEN = ["Paesmans", "BNS", "Persoonlijk"];
@@ -108,6 +110,90 @@ async function vraagGitHub(pad, sleutel, soort) {
     throw new Error(`GitHub antwoordde met ${antwoord.status}.`);
   }
   return soort === "map" ? antwoord.json() : antwoord.text();
+}
+
+// Wat de app bij het openen leest, in één aanvraag aan de GraphQL-API in
+// plaats van één per bestand. Geeft { taken, agenda, mensen, werklijst }:
+// mensen is een lijst [naam, tekst of null]; werklijst kan null zijn.
+// Lukt het zo niet (behalve bij een geweigerde sleutel), dan bestand per
+// bestand zoals vroeger.
+async function leesAlles(sleutel) {
+  try {
+    return await leesAllesInEens(sleutel);
+  } catch (fout) {
+    if (fout.sleutel) throw fout;
+    return leesAllesLos(sleutel);
+  }
+}
+
+async function leesAllesInEens(sleutel) {
+  const blob = "... on Blob { text isTruncated isBinary }";
+  const vraag = `query($eigenaar: String!, $repo: String!, $taken: String!, $agenda: String!, $mensen: String!, $werklijst: String!) {
+    repository(owner: $eigenaar, name: $repo) {
+      taken: object(expression: $taken) { ${blob} }
+      agenda: object(expression: $agenda) { ${blob} }
+      werklijst: object(expression: $werklijst) { ${blob} }
+      mensen: object(expression: $mensen) { ... on Tree { entries { name type object { ${blob} } } } }
+    }
+  }`;
+  const t = KLUIS.tak;
+  const antwoord = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query: vraag,
+      variables: {
+        eigenaar: KLUIS.eigenaar, repo: KLUIS.repo, taken: `${t}:taken.md`, agenda: `${t}:agenda.md`,
+        mensen: `${t}:mensen`, werklijst: `${t}:paesmans/bns-werklijst.md`,
+      },
+    }),
+    cache: "no-store",
+  });
+  if (antwoord.status === 401) {
+    const fout = new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
+    fout.sleutel = true;
+    throw fout;
+  }
+  if (!antwoord.ok) throw new Error(`GraphQL antwoordde met ${antwoord.status}.`);
+  const { data, errors } = await antwoord.json();
+  const repo = data && data.repository;
+  if (!repo || (errors && errors.length)) throw new Error("GraphQL gaf geen antwoord.");
+
+  // Een te groot of binair bestand komt zonder volledige tekst: dat lezen we apart.
+  const tekst = (obj, pad) =>
+    !obj ? null : obj.isTruncated || obj.isBinary || obj.text == null ? vraagGitHub(pad, sleutel) : obj.text;
+  if (!repo.taken || !repo.agenda || !repo.mensen || !repo.mensen.entries) {
+    throw new Error("GraphQL vond niet alles.");
+  }
+  const mensen = repo.mensen.entries
+    .filter((b) => b.type === "blob" && b.name.endsWith(".md") && b.name !== "index.md")
+    .map((b) => {
+      const naam = b.name.slice(0, -3);
+      return Promise.resolve(tekst(b.object, `mensen/${b.name}`)).then((x) => [naam, x]).catch(() => [naam, null]);
+    });
+  const [taken, agenda, werklijst, notities] = await Promise.all([
+    tekst(repo.taken, "taken.md"),
+    tekst(repo.agenda, "agenda.md"),
+    Promise.resolve(tekst(repo.werklijst, "paesmans/bns-werklijst.md")).catch(() => null),
+    Promise.all(mensen),
+  ]);
+  return { taken, agenda, mensen: notities, werklijst };
+}
+
+// De oude weg: eerst taken, agenda en de lijst met mensen, dan elke notitie apart.
+async function leesAllesLos(sleutel) {
+  const [taken, agenda, map] = await Promise.all([
+    vraagGitHub("taken.md", sleutel),
+    vraagGitHub("agenda.md", sleutel),
+    vraagGitHub("mensen", sleutel, "map"),
+  ]);
+  const namen = map.filter((b) => b.name.endsWith(".md") && b.name !== "index.md").map((b) => b.name.slice(0, -3));
+  const [mensen, werklijst] = await Promise.all([
+    Promise.all(namen.map((naam) =>
+      vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => [naam, t]).catch(() => [naam, null]))),
+    vraagGitHub("paesmans/bns-werklijst.md", sleutel).catch(() => null),
+  ]);
+  return { taken, agenda, mensen, werklijst };
 }
 
 // --- schrijven in de kluis ---------------------------------------------------
@@ -1218,23 +1304,16 @@ async function laad() {
 
   meld("Bezig met lezen…");
   try {
-    const [taken, agenda, map] = await Promise.all([
-      vraagGitHub("taken.md", sleutel),
-      vraagGitHub("agenda.md", sleutel),
-      vraagGitHub("mensen", sleutel, "map"),
-    ]);
-    const mensen = new Set(
-      map.filter((b) => b.name.endsWith(".md") && b.name !== "index.md").map((b) => b.name.slice(0, -3))
-    );
-    stand.mensen = mensen;
-
     // De persoonsnotities en de werklijst: lukt er één niet, dan valt alleen die weg.
+    const gelezen = await leesAlles(sleutel);
+    const { taken, agenda } = gelezen;
+    const notities = gelezen.mensen;
+    const mensen = new Set(notities.map(([naam]) => naam));
+    stand.mensen = mensen;
+    let werklijst = null;
+    try { werklijst = gelezen.werklijst == null ? null : leesWerklijst(gelezen.werklijst); } catch { /* valt weg */ }
+
     // Eerst alle namen en aliassen, dan pas de links in de beloftes lezen.
-    const [notities, werklijst] = await Promise.all([
-      Promise.all([...mensen].map((naam) =>
-        vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => [naam, t]).catch(() => [naam, null]))),
-      vraagGitHub("paesmans/bns-werklijst.md", sleutel).then(leesWerklijst).catch(() => null),
-    ]);
     stand.personen = new Map(notities.map(([naam, t]) => [naam, leesPersoon(t || "", naam)]));
     vulNamen();
     const beloftes = notities.filter(([, t]) => t).map(([naam, t]) => leesBeloftes(t, naam, mensen));

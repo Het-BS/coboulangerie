@@ -1,4 +1,4 @@
-# Overzicht
+# Oven
 
 Een webapp die de kluis (de repo `Het-BS/Copain`) leest en toont wat er
 openstaat, op de gsm en op de computer. Hij draait op GitHub Pages en bevat
@@ -6,7 +6,12 @@ alleen code: de gegevens blijven in de kluis.
 
 ## Wat hij nu doet
 
-- `taken.md`, `agenda.md` en de lijst in `mensen/` lezen van `main`.
+- `taken.md`, `agenda.md` en de lijst in `mensen/` lezen van `main`. Bij het
+  openen haalt één aanvraag aan de GraphQL-API van GitHub alles samen op:
+  die bestanden, de notities in `mensen/` en de werklijst van BNS. Lukt dat
+  niet, dan leest de app ze één voor één, zoals vroeger.
+- Op het beginscherm heet de app Oven. Wie hem er al op zette als
+  "Overzicht", haalt hem weg en zet hem er opnieuw op.
 - Het scherm Vandaag, waarmee de app opent: blokken Te laat, Vandaag (met de
   afspraken van vandaag), Deze week (de zeven dagen erna), Beloftes die je
   deed (open beloftes zonder `[door:: ]` die nog niet hoger staan) en Wachten
