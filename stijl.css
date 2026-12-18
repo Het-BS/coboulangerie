@@ -435,7 +435,8 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 }
 .wachtformulier .knop:disabled { opacity: 0.6; cursor: wait; }
 .vandaag-blok.wachten h2 { color: var(--cat-beloftes); }
-.vandaag-blok.wachten { grid-column: 1 / -1; }
+.vandaag-kolom { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.vandaag-kolom > .kaart { margin: 0; }
 .voorbereiding .knop-link { padding: 0; margin-top: 4px; }
 .knop.knop-tweede { background: var(--vlak); color: var(--accent); }
 @media (max-width: 720px) {

@@ -1054,15 +1054,19 @@ function toonVandaag() {
     .filter((i) => (i.wacht || (i.bron === "belofte" && i.door)) && !getoond.has(i))
     .sort((a, b) => (a.termijn || "9999").localeCompare(b.termijn || "9999"));
 
-  el("vandaag-blokken").innerHTML = [
+  // Twee kolommen die elk naar beneden lopen: links wat afloopt, rechts de
+  // beloftes en waar je op wacht. Op de gsm staan ze onder elkaar.
+  const elders = "Die met een termijn tot over een week staan bij Te laat, Vandaag of Deze week.";
+  el("vandaag-blokken").innerHTML = `<div class="vandaag-kolom">${[
     vandaagBlok("Te laat", "te-laat", teLaat, "Niets te laat."),
     vandaagBlok("Vandaag", "vandaag", vandaagItems, "Niets dat vandaag afloopt."),
     vandaagBlok("Deze week", "week", week, "Niets in de komende zeven dagen."),
+  ].join("")}</div><div class="vandaag-kolom">${[
     vandaagBlok("Beloftes die je deed", "beloftes", eigen, "Geen andere open beloftes van jou.",
-      "Open beloftes uit <code>mensen/</code> zonder <code>[door:: ]</code>. Die met een termijn tot over een week staan hierboven."),
+      `Open beloftes uit <code>mensen/</code> zonder <code>[door:: ]</code>. ${elders}`),
     vandaagBlok("Wachten op een ander", "wachten", wachten, "Je wacht op niemand anders.",
-      "Taken met <code>[wacht:: ]</code> en beloftes met <code>[door:: ]</code>. Die met een termijn tot over een week staan hierboven."),
-  ].join("");
+      `Taken met <code>[wacht:: ]</code> en beloftes met <code>[door:: ]</code>. ${elders}`),
+  ].join("")}</div>`;
 }
 
 // --- detailpaneel ------------------------------------------------------------------------
