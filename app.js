@@ -213,10 +213,43 @@ function voegNotitieToe(markdown, eersteRegel, regelnummer, moment, tekst) {
   return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
 }
 
-// Een nieuwe taak komt onderaan de sectie "## Open", in dezelfde vorm als de
-// rest: tekst, herkomst, categorie en einddatum. De tekst blijft letterlijk;
-// alleen regeleinden worden spaties, want een taak is één opsommingsteken.
-function nieuweTaakRegels(tekst, categorie, termijn, datum) {
+// "[wacht:: Tom]" op een taak: je wacht op die persoon. Vlak voor [cat:: …],
+// zoals het ✅ van afvinken. Staat er al een, dan wordt die vervangen; zonder
+// naam valt het veld weg. Aan de tekst van de taak verandert niets.
+function zetWacht(markdown, eersteRegel, regelnummer, naam) {
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  let tot = eindeTaaktekst(regels, begin, einde);
+  for (let i = begin; i < tot; i++) {
+    const zonder = regels[i].replace(/\[wacht::[^\]]*\] ?/, "").replace(/\s+$/, "");
+    if (zonder === regels[i]) continue;
+    if (i > begin && zonder.trim() === "") { regels.splice(i, 1); tot--; i--; } else regels[i] = zonder;
+  }
+  if (naam) {
+    const veld = `[wacht:: ${naam}]`;
+    const plek = [/\[cat::/, /\[due::/].map((patroon) => {
+      for (let i = begin; i < tot; i++) if (patroon.test(regels[i])) return [i, patroon];
+      return null;
+    }).find(Boolean);
+    if (plek) {
+      const [i, patroon] = plek;
+      regels[i] = regels[i].replace(patroon, (gevonden) => `${veld} ${gevonden}`);
+    } else {
+      regels[tot - 1] = `${regels[tot - 1].replace(/\s+$/, "")} ${veld}`;
+    }
+  }
+  return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+}
+
+// Een naam in een veld: geen haken, want die breken [veld:: …].
+function schoneNaam(naam) {
+  return naam.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
+}
+
+// Een nieuw vinkje in dezelfde vorm als de rest: de tekst letterlijk, dan de
+// herkomst, dan de velden. Alleen regeleinden worden spaties, want het is één
+// opsommingsteken. Lange regels lopen verder met zes spaties inspringing.
+function vinkjeRegels(tekst, datum, velden) {
   const woorden = [...tekst.replace(/\s+/g, " ").trim().split(" "), `— ${datum},`, "eigen", "zeggen,", "via", "de", "app"];
   const regels = [];
   let regel = "- [ ]";
@@ -227,18 +260,55 @@ function nieuweTaakRegels(tekst, categorie, termijn, datum) {
     }
     regel += ` ${woord}`;
   }
-  regels.push(`${regel} [cat:: ${categorie}] [due:: ${termijn}]`);
+  const staart = velden.filter(Boolean).join(" ");
+  regels.push(staart ? `${regel} ${staart}` : regel);
   return regels;
 }
 
-function voegTaakToe(markdown, tekst, categorie, termijn, datum) {
+// Een nieuwe taak komt onderaan de sectie "## Open": tekst, herkomst, eventueel
+// op wie je wacht, categorie en einddatum.
+function nieuweTaakRegels(tekst, categorie, termijn, datum, wacht = "") {
+  return vinkjeRegels(tekst, datum, [wacht && `[wacht:: ${wacht}]`, `[cat:: ${categorie}]`, `[due:: ${termijn}]`]);
+}
+
+// Een nieuwe belofte komt onderaan "## Afspraken" in de notitie van die
+// persoon. Beloofde de ander het, dan met [door:: Voornaam]. Een einddatum is
+// er alleen als hij er een gaf. Een leeg vinkje uit het sjabloon wordt
+// vervangen. Heeft de notitie nog geen "## Afspraken", dan komt die er vlak
+// voor "## Waarnemingen", zoals in sjablonen/persoon.md.
+function voegBelofteToe(markdown, nieuw) {
+  const regels = markdown.split("\n");
+  const kop = regels.findIndex((r) => /^## Afspraken\s*$/.test(r));
+  if (kop === -1) {
+    const plek = regels.findIndex((r) => /^## Waarnemingen\s*$/.test(r));
+    if (plek === -1) {
+      throw new Error("Deze notitie heeft geen \"## Afspraken\" en geen \"## Waarnemingen\". Er is niets weggeschreven.");
+    }
+    regels.splice(plek, 0, "## Afspraken", "", ...nieuw, "");
+    return regels.join("\n");
+  }
+  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  while (einde > kop + 1 && regels[einde - 1].trim() === "") einde--;
+  const leeg = regels.findIndex((r, i) => i > kop && i < einde && /^- \[ \]\s*$/.test(r));
+  if (leeg !== -1) {
+    regels.splice(leeg, 1, ...nieuw);
+    return regels.join("\n");
+  }
+  const voor = einde === kop + 1 ? [""] : [];
+  const na = /^#/.test(regels[einde] || "") ? [""] : [];
+  regels.splice(einde, 0, ...voor, ...nieuw, ...na);
+  return regels.join("\n");
+}
+
+function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "") {
   const regels = markdown.split("\n");
   const kop = regels.findIndex((r) => /^## Open\s*$/.test(r));
   if (kop === -1) throw new Error("taken.md heeft geen sectie \"## Open\" meer. Er is niets weggeschreven.");
   let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
   if (einde === -1) einde = regels.length;
   while (einde > kop + 1 && regels[einde - 1].trim() === "") einde--;
-  const nieuw = nieuweTaakRegels(tekst, categorie, termijn, datum);
+  const nieuw = nieuweTaakRegels(tekst, categorie, termijn, datum, wacht);
   const witregel = einde === kop + 1 ? [""] : [];
   regels.splice(einde, 0, ...witregel, ...nieuw);
   return { tekst: regels.join("\n"), regelnummer: einde + witregel.length + 1 };
@@ -277,7 +347,8 @@ function leesLijst(markdown, bron, mensen) {
     const termijn = tekst.match(/\[due::\s*(\d{4}-\d{2}-\d{2})\s*\]/);
     const categorie = tekst.match(/\[cat::\s*([^\]]+?)\s*\]/);
     const door = tekst.match(/\[door::\s*([^\]]+?)\s*\]/);
-    tekst = tekst.replace(/\s*\[(due|cat|door)::[^\]]*\]/g, "").trim();
+    const wacht = tekst.match(/\[wacht::\s*([^\]]+?)\s*\]/);
+    tekst = tekst.replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, "").trim();
 
     // De herkomst begint bij het eerste " — " dat gevolgd wordt door een datum.
     let herkomst = "";
@@ -285,6 +356,20 @@ function leesLijst(markdown, bron, mensen) {
     if (knip !== -1) {
       herkomst = tekst.slice(knip).replace(/^\s—\s*/, "");
       tekst = tekst.slice(0, knip).trim();
+    }
+
+    // Op wie je wacht, telt ook als persoon bij de taak, zodat ze in het
+    // persoonfilter en in de voorbereiding op een afspraak met hem opduikt.
+    const ruw = item.delen.join(" ");
+    const personen = personenIn(ruw, mensen);
+    const bestanden = bestandenIn(ruw, mensen);
+    const wachtOp = wacht ? kaal(wacht[1]) : null;
+    if (wachtOp) {
+      const bestand = naamNaarBestand(wachtOp);
+      if (!bestand || !bestanden.includes(bestand)) {
+        if (bestand) bestanden.push(bestand);
+        if (!personen.includes(wachtOp)) personen.push(wachtOp);
+      }
     }
 
     return {
@@ -298,9 +383,10 @@ function leesLijst(markdown, bron, mensen) {
       herkomst,
       termijn: termijn ? termijn[1] : null,
       categorie: categorie ? normaliseerCategorie(categorie[1]) : null,
-      personen: personenIn(item.delen.join(" "), mensen),
-      bestanden: bestandenIn(item.delen.join(" "), mensen),
+      personen,
+      bestanden,
       door: door ? kaal(door[1]) : null,
+      wacht: wachtOp,
       notities: item.notities,
     };
   });
@@ -340,6 +426,21 @@ function bestandenIn(tekst, mensen) {
     if (bestand && !bestanden.includes(bestand)) bestanden.push(bestand);
   }
   return bestanden;
+}
+
+// Een losse naam, zoals in [wacht:: Tom], naar een notitie in mensen/: de
+// bestandsnaam, de volledige naam, een alias, of een voornaam die maar één
+// keer voorkomt.
+function naamNaarBestand(naam) {
+  const zoek = plat(naam.trim());
+  const alle = [...stand.personen];
+  const op = (past) => {
+    const treffers = alle.filter(([bestand, p]) => past(bestand, p));
+    return treffers.length === 1 ? treffers[0][0] : null;
+  };
+  return op((b) => plat(b) === zoek) ||
+    op((b, p) => plat(p.titel) === zoek || p.aliassen.some((a) => plat(a) === zoek)) ||
+    op((b, p) => plat(p.voornaam) === zoek);
 }
 
 function aliasNaarBestand(naam) {
@@ -427,7 +528,7 @@ function werklijstItems(secties, mensen) {
     const ruw = delen.join(" ");
     const termijn = ruw.match(/\[due::\s*(\d{4}-\d{2}-\d{2})\s*\]/);
     if (!termijn) return;
-    const tekst = ruw.replace(/\s*\[(due|cat|door)::[^\]]*\]/g, "").trim();
+    const tekst = ruw.replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, "").trim();
     items.push({
       bron: "bns", pad: "paesmans/bns-werklijst.md", sectie, af: false,
       tekst, onderwerp: onderwerpVan(tekst), herkomst: "", termijn: termijn[1],
@@ -505,7 +606,7 @@ function kaal(tekst) {
 }
 
 function opmaak(tekst) {
-  return ontsnap(tekst.replace(/\s*\[(due|cat|door)::[^\]]*\]/g, ""))
+  return ontsnap(tekst.replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, ""))
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
     .replace(/\[\[([^\]]+)\]\]/g, (_, pad) => pad.split("/").pop())
     .replace(/`([^`]+)`/g, "<code>$1</code>")
@@ -629,6 +730,12 @@ function badge(categorie) {
   return `<span class="badge ${naam.toLowerCase()}">${ontsnap(naam)}</span>`;
 }
 
+// Op wie je wacht: bij een taak met [wacht:: ] of een belofte van de ander.
+function wachtRegel(i) {
+  const wie = i.wacht || (i.bron === "belofte" ? i.door : null);
+  return wie ? `<div class="wachtregel">Wacht op ${ontsnap(wie)}</div>` : "";
+}
+
 function toonTabel() {
   const lijst = zichtbareItems();
   el("rijen").innerHTML = lijst.map((i) => {
@@ -643,7 +750,7 @@ function toonTabel() {
       i.personen.length ? `<span>${ontsnap(i.personen.join(", "))}</span>` : "",
     ].join("");
     return `<tr data-item="${index}">
-      <td><div class="onderwerp">${ontsnap(i.onderwerp)}</div><div class="mobiel-meta">${meta}</div></td>
+      <td><div class="onderwerp">${ontsnap(i.onderwerp)}</div>${wachtRegel(i)}<div class="mobiel-meta">${meta}</div></td>
       <td class="kol-cat">${soortBadge(i)}</td>
       <td class="kol-persoon">${ontsnap(i.personen.join(", ")) || "—"}</td>
       <td class="kol-datum ${t}">${datum}</td>
@@ -669,7 +776,7 @@ function soortInKalender(i) {
   if (i.bron === "afspraak") return "Afspraak";
   if (i.bron === "bns") return `Werklijst BNS · ${opmaak(i.sectie)}`;
   if (i.bron === "belofte") return `Belofte · ${i.door ? `door ${ontsnap(i.door)}` : "van jou"} · ${ontsnap(i.personen.join(", "))}`;
-  return `Einddatum taak · ${ontsnap(i.categorie || "Zonder")}`;
+  return `Einddatum taak · ${ontsnap(i.categorie || "Zonder")}${i.wacht ? ` · wacht op ${ontsnap(i.wacht)}` : ""}`;
 }
 
 function toonKalender() {
@@ -860,7 +967,8 @@ function relatiefTerug(tekst) {
 
 function itemRegel(i) {
   const datum = i.termijn ? ` · <span class="${toestand(i.termijn)}">${korteDatum(i.termijn)}, ${relatief(i.termijn)}</span>` : "";
-  const wie = i.bron === "belofte" && i.door ? ` · door ${ontsnap(i.door)}` : "";
+  const wie = i.bron === "belofte" && i.door ? ` · door ${ontsnap(i.door)}`
+    : i.wacht ? ` · wacht op ${ontsnap(i.wacht)}` : "";
   return `<li data-item="${stand.items.indexOf(i)}"><div class="soort">${i.bron === "belofte" ? "Belofte" : `Taak · ${ontsnap(i.categorie || "Zonder")}`}${wie}${datum}</div>
     <div>${ontsnap(i.onderwerp)}</div></li>`;
 }
@@ -887,6 +995,7 @@ function toonVoorbereiding(afspraak) {
       <ul class="notitielijst klikbaar">${lijst(beloftes, "Geen open beloftes.")}</ul>
       <h4>Taken</h4>
       <ul class="notitielijst klikbaar">${lijst(taken, "Geen open taken met deze persoon.")}</ul>
+      <button type="button" class="knop-link" data-belofte-bij="${ontsnap(bestand)}">+ Belofte bij ${ontsnap(p ? p.voornaam : bestand)}</button>
     </section>`;
   }).join("");
   for (const bestand of bestanden) {
@@ -939,12 +1048,20 @@ function toonVandaag() {
     .filter((i) => i.bron === "belofte" && !i.door && !getoond.has(i))
     .sort((a, b) => (a.termijn || "9999").localeCompare(b.termijn || "9999"));
 
+  // Waar je op wacht: taken met [wacht:: ] en beloftes van de ander, ook als
+  // het nog niet afloopt. Wat hierboven al staat, komt niet nog eens.
+  const wachten = openTaken()
+    .filter((i) => (i.wacht || (i.bron === "belofte" && i.door)) && !getoond.has(i))
+    .sort((a, b) => (a.termijn || "9999").localeCompare(b.termijn || "9999"));
+
   el("vandaag-blokken").innerHTML = [
     vandaagBlok("Te laat", "te-laat", teLaat, "Niets te laat."),
     vandaagBlok("Vandaag", "vandaag", vandaagItems, "Niets dat vandaag afloopt."),
     vandaagBlok("Deze week", "week", week, "Niets in de komende zeven dagen."),
     vandaagBlok("Beloftes die je deed", "beloftes", eigen, "Geen andere open beloftes van jou.",
       "Open beloftes uit <code>mensen/</code> zonder <code>[door:: ]</code>. Die met een termijn tot over een week staan hierboven."),
+    vandaagBlok("Wachten op een ander", "wachten", wachten, "Je wacht op niemand anders.",
+      "Taken met <code>[wacht:: ]</code> en beloftes met <code>[door:: ]</code>. Die met een termijn tot over een week staan hierboven."),
   ].join("");
 }
 
@@ -966,6 +1083,12 @@ function openDetail(index) {
   el("afvinken").dataset.item = String(index);
   const isTaak = i.bron === "taak" && !i.af;
   el("notities-blok").hidden = !isTaak;
+  el("wacht-blok").hidden = !isTaak;
+  el("wacht-stand").textContent = i.wacht ? `Je wacht op ${i.wacht}.` : "Je wacht hier op niemand.";
+  el("wachtveld").value = "";
+  el("wachtknop").textContent = i.wacht ? "Iemand anders" : "Wacht op";
+  el("wacht-weg").hidden = !i.wacht;
+  el("wachtformulier").dataset.item = String(index);
   el("notitieknop").dataset.item = String(index);
   el("notitielijst").innerHTML = (i.notities || []).map((n) =>
     `<li><div class="soort">${ontsnap(n.moment)}</div><div>${opmaak(n.tekst).replace(/\n/g, "<br>")}</div></li>`).join("")
@@ -977,7 +1100,7 @@ function openDetail(index) {
 
 function sluitDetail() {
   el("detail").hidden = true;
-  el("sluier").hidden = true;
+  if (el("nieuw").hidden && el("belofte").hidden) el("sluier").hidden = true;
 }
 
 // --- tabbladen -----------------------------------------------------------------------------
@@ -1048,6 +1171,7 @@ async function laad() {
       vraagGitHub("paesmans/bns-werklijst.md", sleutel).then(leesWerklijst).catch(() => null),
     ]);
     stand.personen = new Map(notities.map(([naam, t]) => [naam, leesPersoon(t || "", naam)]));
+    vulNamen();
     const beloftes = notities.filter(([, t]) => t).map(([naam, t]) => leesBeloftes(t, naam, mensen));
     stand.werklijst = werklijst;
     stand.boom = null;
@@ -1144,10 +1268,103 @@ async function bewaarNotitie(index) {
   }
 }
 
+// --- wachten op een ander -------------------------------------------------------------
+
+async function bewaarWacht(index, naam) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  const nieuweNaam = schoneNaam(naam);
+  if (!item || item.bron !== "taak" || item.af || !sleutel) return;
+  if (nieuweNaam === (item.wacht || "")) return;
+  el("wachtknop").disabled = el("wacht-weg").disabled = true;
+  meld(nieuweNaam ? "Bezig met bewaren…" : "Bezig met weghalen…");
+  try {
+    let resultaat;
+    const bericht = nieuweNaam ? "Taak wacht op een ander, via de app" : "Taak wacht niet meer, via de app";
+    const nieuw = await wijzigBestand("taken.md", sleutel, bericht, (inhoud) => {
+      resultaat = zetWacht(inhoud, item.eersteRegel, item.regelnummer, nieuweNaam);
+      return resultaat.tekst;
+    });
+    vervangTaken(nieuw);
+    toon();
+    openDetail(zoekTaak(resultaat.regelnummer));
+    meld(nieuweNaam ? `Je wacht op ${nieuweNaam}.` : "Je wacht hier niet meer op iemand.");
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("wachtknop").disabled = el("wacht-weg").disabled = false;
+  }
+}
+
+// Namen om uit te kiezen: de voornaam, of de volledige naam als die voornaam
+// twee keer voorkomt.
+function vulNamen() {
+  const personen = [...stand.personen.values()];
+  const namen = personen.map((p) =>
+    personen.filter((q) => plat(q.voornaam) === plat(p.voornaam)).length === 1 ? p.voornaam : p.titel);
+  el("namen").innerHTML = [...new Set(namen)].sort((a, b) => a.localeCompare(b))
+    .map((n) => `<option value="${ontsnap(n)}"></option>`).join("");
+  el("belofte-persoon").innerHTML = `<option value="" disabled selected>Kies…</option>` +
+    [...stand.personen].sort(([, a], [, b]) => a.titel.localeCompare(b.titel))
+      .map(([bestand, p]) => `<option value="${ontsnap(bestand)}">${ontsnap(p.titel)}</option>`).join("");
+}
+
+// --- een nieuwe belofte ---------------------------------------------------------------
+
+function toonWieBelooft() {
+  const p = stand.personen.get(el("belofte-persoon").value);
+  el("belofte-ander").textContent = p ? `${p.voornaam} beloofde het` : "De ander beloofde het";
+}
+
+function openBelofte(bestand = "") {
+  sluitDetail();
+  sluitNieuw();
+  el("belofte-formulier").reset();
+  el("belofte-persoon").value = stand.personen.has(bestand) ? bestand : "";
+  toonWieBelooft();
+  el("belofte-termijn").min = iso(vandaag());
+  el("belofte").hidden = false;
+  el("sluier").hidden = false;
+  el(bestand ? "belofte-tekst" : "belofte-persoon").focus();
+}
+
+function sluitBelofte() {
+  el("belofte").hidden = true;
+  if (el("detail").hidden && el("nieuw").hidden) el("sluier").hidden = true;
+}
+
+async function bewaarBelofte() {
+  const sleutel = leesSleutel();
+  const bestand = el("belofte-persoon").value;
+  const tekst = el("belofte-tekst").value;
+  const vanAnder = el("belofte-wie").value === "ander";
+  const termijn = el("belofte-termijn").value;
+  const p = stand.personen.get(bestand);
+  if (!sleutel || !p || !tekst.trim() || (termijn && !/^\d{4}-\d{2}-\d{2}$/.test(termijn))) return;
+  const regels = vinkjeRegels(tekst, iso(vandaag()),
+    [vanAnder && `[door:: ${schoneNaam(p.voornaam)}]`, termijn && `[due:: ${termijn}]`]);
+  el("belofte-knop").disabled = true;
+  meld("Bezig met bewaren…");
+  try {
+    const nieuw = await wijzigBestand(`mensen/${bestand}.md`, sleutel, "Belofte toegevoegd via de app",
+      (inhoud) => voegBelofteToe(inhoud, regels));
+    stand.items = [...stand.items.filter((i) => !(i.bron === "belofte" && i.bij === bestand)),
+      ...leesBeloftes(nieuw, bestand, stand.mensen)];
+    sluitBelofte();
+    toon();
+    meld(`Belofte bij ${p.titel} bewaard${vanAnder ? `, door ${p.voornaam}` : ", van jou"}.`);
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("belofte-knop").disabled = false;
+  }
+}
+
 // --- een nieuwe taak ------------------------------------------------------------------
 
 function openNieuw() {
   sluitDetail();
+  sluitBelofte();
   const keuze = CATEGORIEEN.includes(stand.categorie) ? stand.categorie : "";
   el("nieuw-categorie").value = keuze;
   el("nieuw-termijn").min = iso(vandaag());
@@ -1158,7 +1375,7 @@ function openNieuw() {
 
 function sluitNieuw() {
   el("nieuw").hidden = true;
-  if (el("detail").hidden) el("sluier").hidden = true;
+  if (el("detail").hidden && el("belofte").hidden) el("sluier").hidden = true;
 }
 
 async function bewaarNieuweTaak() {
@@ -1166,13 +1383,14 @@ async function bewaarNieuweTaak() {
   const tekst = el("nieuw-tekst").value;
   const categorie = el("nieuw-categorie").value;
   const termijn = el("nieuw-termijn").value;
+  const wacht = schoneNaam(el("nieuw-wacht").value);
   if (!sleutel || !tekst.trim() || !CATEGORIEEN.includes(categorie) || !/^\d{4}-\d{2}-\d{2}$/.test(termijn)) return;
   el("nieuw-knop").disabled = true;
   meld("Bezig met toevoegen…");
   try {
     let resultaat;
     const nieuw = await wijzigBestand("taken.md", sleutel, "Taak toegevoegd via de app", (inhoud) => {
-      resultaat = voegTaakToe(inhoud, tekst, categorie, termijn, iso(vandaag()));
+      resultaat = voegTaakToe(inhoud, tekst, categorie, termijn, iso(vandaag()), wacht);
       return resultaat.tekst;
     });
     vervangTaken(nieuw);
@@ -1236,6 +1454,8 @@ el("filters").addEventListener("change", (g) => {
 });
 
 document.addEventListener("click", (g) => {
+  const belofteBij = g.target.closest("[data-belofte-bij]");
+  if (belofteBij) { openBelofte(belofteBij.dataset.belofteBij); return; }
   const inVoorbereiding = g.target.closest("#voorbereiding [data-item]");
   if (inVoorbereiding) { openDetail(Number(inVoorbereiding.dataset.item)); return; }
   if (g.target.closest("#afvinken, #detail")) return;
@@ -1269,6 +1489,18 @@ el("melding").addEventListener("click", (g) => {
 });
 
 el("nieuwe-taak").addEventListener("click", openNieuw);
+el("nieuwe-belofte").addEventListener("click", () => openBelofte());
+el("belofte-sluiten").addEventListener("click", sluitBelofte);
+el("belofte-persoon").addEventListener("change", toonWieBelooft);
+el("belofte-formulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarBelofte();
+});
+el("wachtformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarWacht(Number(el("wachtformulier").dataset.item), el("wachtveld").value);
+});
+el("wacht-weg").addEventListener("click", () => bewaarWacht(Number(el("wachtformulier").dataset.item), ""));
 el("nieuw-sluiten").addEventListener("click", sluitNieuw);
 el("nieuw-formulier").addEventListener("submit", (g) => {
   g.preventDefault();
@@ -1286,11 +1518,13 @@ el("detail-sluiten").addEventListener("click", sluitDetail);
 el("sluier").addEventListener("click", () => {
   sluitDetail();
   sluitNieuw();
+  sluitBelofte();
 });
 document.addEventListener("keydown", (g) => {
   if (g.key !== "Escape") return;
   sluitDetail();
   sluitNieuw();
+  sluitBelofte();
 });
 
 laad();

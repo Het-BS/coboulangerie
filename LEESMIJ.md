@@ -8,9 +8,10 @@ alleen code: de gegevens blijven in de kluis.
 
 - `taken.md`, `agenda.md` en de lijst in `mensen/` lezen van `main`.
 - Het scherm Vandaag, waarmee de app opent: blokken Te laat, Vandaag (met de
-  afspraken van vandaag), Deze week (de zeven dagen erna) en Beloftes die je
-  deed (open beloftes zonder `[door:: ]` die nog niet hoger staan). Een tik
-  opent het gewone detailpaneel.
+  afspraken van vandaag), Deze week (de zeven dagen erna), Beloftes die je
+  deed (open beloftes zonder `[door:: ]` die nog niet hoger staan) en Wachten
+  op een ander (taken met `[wacht:: ]` en beloftes met `[door:: ]` die nog
+  niet hoger staan). Een tik opent het gewone detailpaneel.
 - Tegels met wat te laat is, vandaag, deze week en de afspraken van deze week.
 - De open taken als lijst, te filteren op categorie (`[cat:: …]` in de taak)
   en op persoon (links naar `mensen/`). Een klik toont de volledige tekst en
@@ -28,12 +29,26 @@ alleen code: de gegevens blijven in de kluis.
 - Een nieuwe taak toevoegen met "+ Taak": tekst, categorie en einddatum zijn
   verplicht. Ze komt onderaan de sectie `## Open` in `taken.md`, letterlijk,
   met "— JJJJ-MM-DD, eigen zeggen, via de app" erachter. `[[naam]]` in de
-  tekst koppelt een persoon.
+  tekst koppelt een persoon. "Wacht op" is niet verplicht.
+
+- Wachten op een ander: in het detailpaneel van een taak zet je op wie je
+  wacht. In `taken.md` komt dan `[wacht:: Voornaam]` vlak voor `[cat:: …]`;
+  "Wacht niet meer" haalt het weg. Aan de tekst van de taak verandert niets.
+  De naam telt als persoon bij de taak: in het persoonfilter en in de
+  voorbereiding op een afspraak. Een voornaam die twee keer voorkomt in
+  `mensen/` koppelt niet; schrijf dan de volledige naam.
 
 - Beloftes: de open vinkjes onder `## Afspraken` in de notities in `mensen/`.
   Ze staan in de lijst onder "Beloftes", met de persoon erbij, en tellen mee
-  in de tegels. Alleen lezen: afvinken en notities gaan daar via Obsidian of
-  Claude, want die notities zijn met de hand bijgehouden.
+  in de tegels. Afvinken en notities gaan daar via Obsidian of Claude, want
+  die notities zijn met de hand bijgehouden.
+- Een nieuwe belofte toevoegen met "+ Belofte", of vanuit de voorbereiding op
+  een afspraak: persoon, wie het beloofde, de tekst, en een einddatum als die
+  er is. Ze komt letterlijk onderaan `## Afspraken` in de notitie van die
+  persoon, met "— JJJJ-MM-DD, eigen zeggen, via de app", `[door:: Voornaam]`
+  als de ander het beloofde, en `[due:: …]` als er een einddatum is. Een leeg
+  vinkje uit het sjabloon wordt vervangen. Heeft de notitie nog geen
+  `## Afspraken`, dan komt die vlak voor `## Waarnemingen`.
   Een belofte van de ander heeft `[door:: Voornaam]`; zonder dat veld is ze
   van jou. Beloftes met een einddatum staan ook in de kalender.
 - Een tabblad BNS met `paesmans/bns-werklijst.md`, per kopje open te klappen.

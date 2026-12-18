@@ -423,3 +423,23 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
   .knop-licht .lang { display: none; }
   .knop-licht .kort { display: inline; }
 }
+
+/* --- wachten op een ander en beloftes toevoegen ------------------------------------ */
+
+.werkknoppen { display: flex; gap: 6px; flex: none; }
+.wachtregel { font-size: 0.8rem; color: var(--cat-beloftes); margin-top: 2px; }
+.wachtformulier { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.wachtformulier input {
+  flex: 1 1 10rem; min-width: 0; font: inherit; padding: 0.45rem 0.6rem;
+  border: 1px solid var(--lijn); border-radius: 6px; background: var(--vlak); color: var(--tekst);
+}
+.wachtformulier .knop:disabled { opacity: 0.6; cursor: wait; }
+.vandaag-blok.wachten h2 { color: var(--cat-beloftes); }
+.vandaag-blok.wachten { grid-column: 1 / -1; }
+.voorbereiding .knop-link { padding: 0; margin-top: 4px; }
+.knop.knop-tweede { background: var(--vlak); color: var(--accent); }
+@media (max-width: 720px) {
+  .werkbalk { flex-wrap: wrap-reverse; }
+  .werkbalk .filters { flex-basis: 100%; }
+  .werkknoppen { margin-left: auto; }
+}

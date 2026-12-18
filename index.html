@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#16325c">
   <title>Overzicht</title>
-  <link rel="stylesheet" href="stijl.css?v=2026-12-18h">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-18i">
 </head>
 <body>
   <header class="balk">
@@ -47,7 +47,10 @@
     <section id="paneel-taken" hidden>
       <div class="werkbalk">
         <div class="filters" id="filters"></div>
-        <button type="button" class="knop" id="nieuwe-taak">+ Taak</button>
+        <div class="werkknoppen">
+          <button type="button" class="knop" id="nieuwe-taak">+ Taak</button>
+          <button type="button" class="knop knop-tweede" id="nieuwe-belofte">+ Belofte</button>
+        </div>
       </div>
       <div class="kaart lijstkaart">
         <table class="tabel" id="tabel">
@@ -109,6 +112,15 @@
     <p id="detail-tekst"></p>
     <h3>Herkomst</h3>
     <p id="detail-herkomst" class="zacht"></p>
+    <div id="wacht-blok" hidden>
+      <h3>Wacht op een ander</h3>
+      <p id="wacht-stand" class="zacht"></p>
+      <form id="wachtformulier" class="wachtformulier">
+        <input id="wachtveld" list="namen" autocomplete="off" placeholder="Voornaam" required aria-label="Op wie je wacht">
+        <button type="submit" class="knop" id="wachtknop">Wacht op</button>
+        <button type="button" class="knop-link" id="wacht-weg" hidden>Wacht niet meer</button>
+      </form>
+    </div>
     <div id="voorbereiding" hidden></div>
     <div id="notities-blok">
       <h3>Notities</h3>
@@ -137,16 +149,41 @@
       </select>
       <label for="nieuw-termijn">Einddatum</label>
       <input id="nieuw-termijn" type="date" required>
+      <label for="nieuw-wacht">Wacht op (niet verplicht)</label>
+      <input id="nieuw-wacht" list="namen" autocomplete="off" placeholder="Voornaam, als het bij een ander ligt">
       <p class="zacht">Komt onderaan taken.md, met "eigen zeggen, via de app" en de datum van vandaag.</p>
       <button type="submit" class="knop" id="nieuw-knop">Toevoegen</button>
     </form>
   </aside>
+  <aside id="belofte" class="detail" hidden>
+    <div class="detail-kop">
+      <h2>Nieuwe belofte</h2>
+      <button type="button" class="knop-rond" id="belofte-sluiten" aria-label="Sluiten">×</button>
+    </div>
+    <form id="belofte-formulier" class="nieuwformulier">
+      <label for="belofte-persoon">Met wie</label>
+      <select id="belofte-persoon" required></select>
+      <label for="belofte-wie">Wie beloofde het</label>
+      <select id="belofte-wie">
+        <option value="ik">Ik beloofde het</option>
+        <option value="ander" id="belofte-ander">De ander beloofde het</option>
+      </select>
+      <label for="belofte-tekst">Wat er beloofd is</label>
+      <textarea id="belofte-tekst" rows="4" required
+                placeholder="Zoals je het zelf zou opschrijven."></textarea>
+      <label for="belofte-termijn">Einddatum (niet verplicht)</label>
+      <input id="belofte-termijn" type="date">
+      <p class="zacht">Komt onderaan "Afspraken" in de notitie van die persoon, met "eigen zeggen, via de app" en de datum van vandaag.</p>
+      <button type="submit" class="knop" id="belofte-knop">Toevoegen</button>
+    </form>
+  </aside>
+  <datalist id="namen"></datalist>
   <div id="sluier" class="sluier" hidden></div>
 
   <footer>
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-18h"></script>
+  <script src="app.js?v=2026-12-18i"></script>
 </body>
 </html>
