@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-20o">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-20p">
 </head>
 <body>
   <header class="balk">
@@ -70,6 +70,7 @@
         <div class="werkknoppen">
           <button type="button" class="knop" id="nieuwe-taak">+ Taak</button>
           <button type="button" class="knop knop-tweede" id="nieuwe-belofte">+ Belofte</button>
+          <button type="button" class="knop knop-tweede" id="nieuwe-persoon">+ Persoon</button>
         </div>
       </div>
       <div class="kaart lijstkaart">
@@ -255,6 +256,23 @@
       <button type="submit" class="knop" id="nieuw-knop">Toevoegen</button>
     </form>
   </aside>
+  <aside id="persoon" class="detail" hidden>
+    <div class="detail-kop">
+      <h2>Notitie voor iemand nieuw</h2>
+      <button type="button" class="knop-rond" id="persoon-sluiten" aria-label="Sluiten">×</button>
+    </div>
+    <form id="persoon-formulier" class="nieuwformulier">
+      <label for="persoon-naam">Volledige naam</label>
+      <input id="persoon-naam" autocomplete="off" required placeholder="Voornaam Achternaam">
+      <p class="zacht klein" id="persoon-bestand"></p>
+      <label for="persoon-bedrijf">Bedrijf (niet verplicht)</label>
+      <input id="persoon-bedrijf" autocomplete="off" placeholder="Paesmans, BNS hybrIT, …">
+      <label for="persoon-rol">Rol (niet verplicht)</label>
+      <input id="persoon-rol" autocomplete="off" placeholder="In gewone woorden">
+      <p class="zacht">Een nieuwe notitie in mensen/, uit sjablonen/persoon.md, met "eigen zeggen, via de app" en de datum van vandaag. Een notitie die al bestaat, wordt nooit overschreven. Wie die persoon is, vul je later aan in Obsidian of met Claude.</p>
+      <button type="submit" class="knop" id="persoon-knop">Aanmaken</button>
+    </form>
+  </aside>
   <aside id="belofte" class="detail" hidden>
     <div class="detail-kop">
       <h2>Nieuwe belofte</h2>
@@ -325,6 +343,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-20o"></script>
+  <script src="app.js?v=2026-12-20p"></script>
 </body>
 </html>

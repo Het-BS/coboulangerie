@@ -231,6 +231,14 @@ alleen code: de gegevens blijven in de kluis.
   als notitie "Antwoord: …" eronder, en de vraag wordt `- [x]` met
   `✅ JJJJ-MM-DD`. Bewerken, verwijderen en notities werken zoals bij een
   belofte; verplaatsen niet, want een vraag heeft geen datum.
+- Een notitie voor iemand nieuw: "+ Persoon" naast "+ Belofte", of
+  "+ Notitie voor iemand nieuw" bovenaan het detailpaneel van een taak of
+  afspraak. Volledige naam verplicht, bedrijf en rol niet. De app maakt
+  `mensen/voornaam-achternaam.md` uit `sjablonen/persoon.md` (`{{title}}`
+  wordt de naam, `{{date:…}}` de datum van vandaag), met onder de kop
+  "Aangemaakt in de app — JJJJ-MM-DD, eigen zeggen, via de app." Een notitie
+  die al bestaat, wordt nooit overschreven. Kwam je van een taak of afspraak
+  en staat de naam erin, dan wordt ze meteen gekoppeld.
 - Een melding in de inbox: elke nieuwe taak, afspraak, belofte of vraag uit
   de app krijgt ook een regel onder `## Na te kijken` in
   `inbox/nieuw-uit-de-app.md`: wanneer, wat, in welk bestand en de tekst. Het

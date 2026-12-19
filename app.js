@@ -1618,9 +1618,11 @@ function openDetail(index) {
   el("afvinken").hidden = !AFVINK_BERICHT[i.bron] || i.af;
   el("naar-agenda").hidden = i.bron !== "afspraak" || i.af || !i.termijn;
   const losseNamen = (i.bron === "afspraak" || i.bron === "taak") && !i.af ? vindNamen(kaalBlok(i)) : [];
-  el("koppelen").hidden = !losseNamen.length;
+  const kanKoppelen = (i.bron === "afspraak" || i.bron === "taak") && !i.af;
+  el("koppelen").hidden = !kanKoppelen;
   el("koppelen").innerHTML = losseNamen.map((g) =>
-    `<button type="button" class="knop knop-tweede" data-koppel-naam="${ontsnap(g.naam)}" data-koppel-bestand="${ontsnap(g.bestand)}">Koppelen aan ${ontsnap(g.naam)}</button>`).join("");
+    `<button type="button" class="knop knop-tweede" data-koppel-naam="${ontsnap(g.naam)}" data-koppel-bestand="${ontsnap(g.bestand)}">Koppelen aan ${ontsnap(g.naam)}</button>`).join("") +
+    (kanKoppelen ? `<button type="button" class="knop-link" data-nieuwe-persoon>+ Notitie voor iemand nieuw</button>` : "");
   el("koppelen").dataset.item = String(index);
   el("nabellen").hidden = i.bron !== "belofte" || i.af || !i.door;
   el("nabellen").dataset.item = String(index);
@@ -1700,7 +1702,7 @@ function openDetail(index) {
 }
 
 function verbergSluier() {
-  if (["detail", "nieuw", "belofte", "afspraak", "gedachte", "terugblik"].every((id) => el(id).hidden)) el("sluier").hidden = true;
+  if (["detail", "nieuw", "belofte", "afspraak", "gedachte", "terugblik", "persoon"].every((id) => el(id).hidden)) el("sluier").hidden = true;
 }
 
 function sluitDetail() {
@@ -2827,6 +2829,101 @@ async function bewaarKoppeling(index, naam, bestand) {
   }
 }
 
+// --- een notitie voor iemand nieuw ---------------------------------------------------------
+//
+// Uit sjablonen/persoon.md, zoals Obsidian het zou doen: {{title}} wordt de
+// naam, {{date:YYYY-MM-DD}} de datum van vandaag. Bedrijf en rol vul je in als
+// je ze weet. Onder de naam komt de herkomst. Een notitie die al bestaat, wordt
+// nooit overschreven.
+
+function persoonBestand(naam) {
+  return plat(naam.trim()).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function nieuwePersoon(sjabloon, { naam, bedrijf, rol }, datum) {
+  let tekst = sjabloon
+    .replace(/\{\{title\}\}/g, naam.replace(/\s+/g, " ").trim())
+    .replace(/\{\{date(?::[^}]*)?\}\}/g, datum);
+  const veld = (sleutel, waarde) => {
+    if (!waarde.trim()) return;
+    tekst = tekst.replace(new RegExp(`^${sleutel}:[ \\t]*$`, "m"), `${sleutel}: ${waarde.replace(/\s+/g, " ").trim()}`);
+  };
+  veld("bedrijf", bedrijf || "");
+  veld("rol", rol || "");
+  // De herkomst vlak onder de kop, vóór de uitleg uit het sjabloon.
+  return tekst.replace(/^(# .+)$/m, `$1\n\nAangemaakt in de app — ${datum}, eigen zeggen, via de app.`);
+}
+
+async function maakBestand(pad, sleutel, bericht, inhoud) {
+  const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
+  if (lees.ok) throw new Error(`${pad} bestaat al. Er is niets weggeschreven.`);
+  if (lees.status !== 404) throw new Error(`${pad} kon niet nagekeken worden (${lees.status}).`);
+  const schrijf = await haal(apiUrl(pad), {
+    method: "PUT",
+    headers: koppen(sleutel),
+    body: JSON.stringify({ message: bericht, content: naarBase64(inhoud), branch: KLUIS.tak }),
+  });
+  if (!schrijf.ok) throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
+}
+
+function openPersoon(vooraf = "", koppelItem = -1) {
+  sluitDetail();
+  el("persoon-formulier").reset();
+  el("persoon-naam").value = vooraf;
+  el("persoon-formulier").dataset.koppel = String(koppelItem);
+  toonPersoonBestand();
+  el("persoon").hidden = false;
+  el("sluier").hidden = false;
+  el(vooraf ? "persoon-bedrijf" : "persoon-naam").focus();
+}
+
+function sluitPersoon() {
+  el("persoon").hidden = true;
+  verbergSluier();
+}
+
+function toonPersoonBestand() {
+  const bestand = persoonBestand(el("persoon-naam").value);
+  el("persoon-bestand").textContent = bestand
+    ? `Komt in mensen/${bestand}.md${stand.personen.has(bestand) ? " — die bestaat al." : "."}` : "";
+}
+
+async function bewaarPersoon() {
+  const sleutel = leesSleutel();
+  const naam = el("persoon-naam").value.replace(/\s+/g, " ").trim();
+  const bestand = persoonBestand(naam);
+  if (!sleutel || !naam || !bestand) return;
+  if (stand.personen.has(bestand)) { meld(`mensen/${bestand}.md bestaat al. Er is niets weggeschreven.`, true); return; }
+  el("persoon-knop").disabled = true;
+  meld("Bezig met aanmaken…");
+  try {
+    const sjabloon = await vraagGitHub("sjablonen/persoon.md", sleutel);
+    const inhoud = nieuwePersoon(sjabloon, { naam, bedrijf: el("persoon-bedrijf").value, rol: el("persoon-rol").value }, iso(vandaag()));
+    await maakBestand(`mensen/${bestand}.md`, sleutel, "Persoon toegevoegd via de app", inhoud);
+    stand.mensen.add(bestand);
+    stand.personen.set(bestand, leesPersoon(inhoud, bestand));
+    stand.bronnen.set(`mensen/${bestand}.md`, inhoud);
+    vulNamen();
+    sluitPersoon();
+    const p = stand.personen.get(bestand);
+    // Kwam je van een taak of afspraak, koppel de naam daar dan meteen.
+    const index = Number(el("persoon-formulier").dataset.koppel);
+    const item = stand.items[index];
+    const zoals = item && [p.titel, p.voornaam].find((n) => naamPatroon(n).test(kaalBlok(item)));
+    if (zoals) {
+      await bewaarKoppeling(index, zoals, bestand);
+      meld(`Notitie voor ${p.titel} aangemaakt, en gekoppeld.`);
+    } else {
+      toon();
+      meld(`Notitie voor ${p.titel} aangemaakt in mensen/${bestand}.md.`);
+    }
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("persoon-knop").disabled = false;
+  }
+}
+
 // --- vragen aan iemand ----------------------------------------------------------------------
 
 async function schrijfVraag({ bestand, tekst }) {
@@ -3823,6 +3920,7 @@ el("voorbereiding").addEventListener("submit", async (g) => {
   if (afspraak) openDetail(stand.items.findIndex((i) => i.pad === afspraak.pad && i.eersteRegel === afspraak.eersteRegel));
 });
 el("koppelen").addEventListener("click", (g) => {
+  if (g.target.closest("[data-nieuwe-persoon]")) { openPersoon("", Number(el("koppelen").dataset.item)); return; }
   const knop = g.target.closest("[data-koppel-naam]");
   if (knop) bewaarKoppeling(Number(el("koppelen").dataset.item), knop.dataset.koppelNaam, knop.dataset.koppelBestand);
 });
@@ -3851,6 +3949,13 @@ el("snelformulier").addEventListener("submit", (g) => {
   bewaarSnel();
 });
 el("nieuwe-belofte").addEventListener("click", () => openBelofte());
+el("nieuwe-persoon").addEventListener("click", () => openPersoon());
+el("persoon-sluiten").addEventListener("click", sluitPersoon);
+el("persoon-naam").addEventListener("input", toonPersoonBestand);
+el("persoon-formulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarPersoon();
+});
 el("nieuwe-afspraak").addEventListener("click", () => openAfspraak(stand.gekozenDag));
 el("afspraak-sluiten").addEventListener("click", sluitAfspraak);
 el("afspraak-formulier").addEventListener("submit", (g) => {
@@ -3924,6 +4029,7 @@ el("sluier").addEventListener("click", () => {
   sluitAfspraak();
   sluitGedachte();
   sluitTerugblik();
+  sluitPersoon();
 });
 document.addEventListener("keydown", (g) => {
   if (g.key !== "Escape") return;
@@ -3933,6 +4039,7 @@ document.addEventListener("keydown", (g) => {
   sluitAfspraak();
   sluitGedachte();
   sluitTerugblik();
+  sluitPersoon();
 });
 el("terugblik-open").addEventListener("click", openTerugblik);
 el("terugblik-sluiten").addEventListener("click", sluitTerugblik);

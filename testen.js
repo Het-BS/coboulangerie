@@ -533,6 +533,17 @@ test("voegMeldingToe: nieuw bestand, dan aanvullen onder Na te kijken", () => {
   gelijk(app("voegMeldingToe")(met, "- twee"), "# X\n\n## Na te kijken\n\n- een\n- twee\n\n## Twijfels\n\n- iets\n");
 });
 
+test("nieuwePersoon: uit het sjabloon, met naam, datum, bedrijf en herkomst", () => {
+  const sjabloon = regels("---", "aliases:", "soort: persoon", "bedrijf:", "rol:", "laatst_bijgewerkt: {{date:YYYY-MM-DD}}", "---",
+    "", "# {{title}}", "", "<!-- Wie dit is. -->", "", "## Afspraken", "", "- [ ] ", "", "## Waarnemingen", "");
+  const uit = app("nieuwePersoon")(sjabloon, { naam: " Eva  Peeters ", bedrijf: "BNS hybrIT", rol: "" }, "2026-12-19");
+  gelijk(uit.split("\n").slice(0, 12), ["---", "aliases:", "soort: persoon", "bedrijf: BNS hybrIT", "rol:",
+    "laatst_bijgewerkt: 2026-12-19", "---", "", "# Eva Peeters", "", "Aangemaakt in de app — 2026-12-19, eigen zeggen, via de app.", ""]);
+  gelijk(app("leesPersoon")(uit, "eva-peeters").voornaam, "Eva");
+  gelijk(app("persoonBestand")("Danek Van der Hauwaert"), "danek-van-der-hauwaert");
+  gelijk(app("persoonBestand")("Michaël Vanzeir"), "michael-vanzeir");
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);
