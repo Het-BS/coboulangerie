@@ -482,6 +482,71 @@ function voegAfspraakToe(markdown, nieuw) {
   return regels.join("\n");
 }
 
+// Een taak bewerken, alleen met een opmerking. Alleen haar tekst verandert:
+// wat vóór de herkomst staat (het eerste " — " met een datum). De herkomst, de
+// regels erna, de velden en de notities blijven letterlijk staan. Kies je een
+// andere categorie, dan verandert [cat:: ] mee. Onderaan komt een notitie met
+// de opmerking en de oude tekst, zodat er niets verloren gaat. Zonder nieuwe
+// tekst (null) blijven de regels van de taak zoals ze zijn.
+function bewerkTaak(markdown, eersteRegel, regelnummer, nieuweTekst, categorie, moment, notitie) {
+  if (nieuweTekst !== null && !nieuweTekst.trim()) throw new Error("De taak heeft een tekst nodig. Er is niets weggeschreven.");
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  let tot = eindeTaaktekst(regels, begin, einde);
+  if (nieuweTekst !== null) tot = vervangTaaktekst(regels, begin, tot, nieuweTekst);
+  if (categorie) {
+    for (let i = begin; i < tot; i++) {
+      const anders = regels[i].replace(/\[cat::[^\]]*\]/, `[cat:: ${categorie}]`);
+      if (anders !== regels[i]) { regels[i] = anders; break; }
+    }
+  }
+  return voegNotitieToe(regels.join("\n"), regels[begin], begin + 1, moment, notitie);
+}
+
+// Vervangt in regels[begin..tot) het tekstdeel en geeft het nieuwe tot terug.
+function vervangTaaktekst(regels, begin, tot, nieuweTekst) {
+  // Waar de herkomst begint: regel en kolom.
+  let lijn = -1;
+  let kolom = -1;
+  for (let i = begin; i < tot && lijn === -1; i++) {
+    const vanaf = i === begin ? 6 : 0;
+    const m = regels[i].slice(vanaf).match(/(^|\s)—\s*\d{4}-\d{2}-\d{2}/);
+    if (m) { lijn = i; kolom = vanaf + m.index + m[1].length; }
+  }
+  const tekstEinde = lijn === -1 ? tot - 1 : lijn;
+  const oudStuk = regels.slice(begin, tekstEinde + 1).map((r, i) => {
+    let stuk = i === 0 ? r.slice(6) : r.trim();
+    if (begin + i === lijn) stuk = r.slice(i === 0 ? 6 : 0, kolom).trim();
+    return stuk;
+  }).join(" ");
+  // Velden die in het tekstdeel stonden, blijven erachter staan.
+  const velden = (oudStuk.match(/\[[a-z]+::[^\]]*\]/g) || []).join(" ");
+  const rest = lijn === -1 ? "" : regels[lijn].slice(kolom).trim();
+
+  const woorden = [...nieuweTekst.replace(/\s+/g, " ").trim().split(" ")];
+  if (velden) woorden.push(...velden.split(" "));
+  const nieuw = [];
+  let regel = "- [ ]";
+  for (const woord of woorden) {
+    if (regel.length + 1 + woord.length > 80 && regel.trim() !== "- [ ]") {
+      nieuw.push(regel);
+      regel = "     ";
+    }
+    regel += ` ${woord}`;
+  }
+  if (rest) {
+    if (regel.length + 1 + rest.length > 80) {
+      nieuw.push(regel);
+      regel = `      ${rest}`;
+    } else {
+      regel += ` ${rest}`;
+    }
+  }
+  nieuw.push(regel);
+  regels.splice(begin, tekstEinde - begin + 1, ...nieuw);
+  return tot - (tekstEinde - begin + 1) + nieuw.length;
+}
+
 // Een taak, afspraak of belofte weghalen, alleen met een opmerking. Er gaat niets
 // verloren: het blok komt letterlijk in een commentaar, zoals de kluis dat
 // zelf doet ("<!-- Op … weggehaald … -->"), vlak onder de vinkjes van die
@@ -1366,6 +1431,12 @@ function openDetail(index) {
   el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
     (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
+  el("bewerk-blok").hidden = !isTaak;
+  el("bewerk-blok").open = false;
+  el("bewerk-tekst").value = i.tekst || "";
+  el("bewerk-categorie").value = CATEGORIEEN.includes(i.categorie) ? i.categorie : "";
+  el("bewerk-reden").value = "";
+  el("bewerkformulier").dataset.item = String(index);
   el("verwijder-blok").hidden = !VERWIJDER_KOP[i.bron] || i.af;
   const naam = SOORT_NAAM[i.bron] || "";
   el("verwijder-titel").textContent = `${naam[0] ? naam[0].toUpperCase() : ""}${naam.slice(1)} verwijderen`;
@@ -1613,6 +1684,42 @@ async function bewaarVerplaatsing(index) {
     meld(fout.message, true);
   } finally {
     el("verplaatsknop").disabled = false;
+  }
+}
+
+// --- een taak bewerken ----------------------------------------------------------------------
+
+async function bewaarBewerking(index) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  const tekst = el("bewerk-tekst").value;
+  const categorie = el("bewerk-categorie").value;
+  const opmerking = el("bewerk-reden").value;
+  if (!item || item.bron !== "taak" || item.af || !sleutel || !tekst.trim() || !opmerking.trim()) return;
+  const tekstAnders = tekst.replace(/\s+/g, " ").trim() !== item.tekst.replace(/\s+/g, " ").trim();
+  const catAnders = categorie && categorie !== item.categorie;
+  if (!tekstAnders && !catAnders) { meld("Er is niets veranderd. Er is niets weggeschreven.", true); return; }
+  const [eerste, ...verder] = opmerking.split(/\r?\n/).filter((r) => r.trim() !== "");
+  const notitie = [`Bewerkt: ${eerste}`, ...verder,
+    ...(tekstAnders ? [`Was: ${item.tekst}`] : []),
+    ...(catAnders ? [`Categorie was: ${item.categorie || "geen"}`] : [])].join("\n");
+  el("bewerkknop").disabled = true;
+  meld("Bezig met bewaren…");
+  try {
+    let resultaat;
+    const nieuw = await wijzigBestand("taken.md", sleutel, "Taak bewerkt via de app", (inhoud) => {
+      resultaat = bewerkTaak(inhoud, item.eersteRegel, item.regelnummer, tekstAnders ? tekst : null,
+        catAnders ? categorie : "", nu(), notitie);
+      return resultaat.tekst;
+    });
+    vervangTaken(nieuw);
+    toon();
+    openDetail(zoekTaak(resultaat.regelnummer));
+    meld("Taak bewerkt.");
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("bewerkknop").disabled = false;
   }
 }
 
@@ -2201,6 +2308,10 @@ el("belofte-formulier").addEventListener("submit", (g) => {
 el("verplaatsformulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarVerplaatsing(Number(el("verplaatsformulier").dataset.item));
+});
+el("bewerkformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarBewerking(Number(el("bewerkformulier").dataset.item));
 });
 el("verwijderformulier").addEventListener("submit", (g) => {
   g.preventDefault();

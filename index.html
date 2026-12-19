@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-19h">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-19i">
 </head>
 <body>
   <header class="balk">
@@ -154,6 +154,25 @@
         <button type="submit" class="knop" id="verplaatsknop">Verplaatsen</button>
       </form>
     </div>
+    <details id="bewerk-blok" class="bewerk" hidden>
+      <summary>Taak bewerken</summary>
+      <form id="bewerkformulier" class="nieuwformulier">
+        <label for="bewerk-tekst">Tekst</label>
+        <textarea id="bewerk-tekst" rows="4" required></textarea>
+        <label for="bewerk-categorie">Categorie</label>
+        <select id="bewerk-categorie">
+          <option value="" disabled>Kies…</option>
+          <option>Paesmans</option>
+          <option>BNS</option>
+          <option>Persoonlijk</option>
+        </select>
+        <label for="bewerk-reden">Waarom (verplicht)</label>
+        <textarea id="bewerk-reden" rows="2" required
+                  placeholder="Zoals: Paul vroeg om ook de printers mee te nemen"></textarea>
+        <p class="zacht">Alleen de tekst vóór de herkomst verandert, en de categorie als je een andere kiest. De herkomst, de einddatum en de notities blijven staan. Onderaan komt een notitie met je opmerking en de oude tekst, letterlijk. De einddatum verander je met Verplaatsen.</p>
+        <button type="submit" class="knop" id="bewerkknop">Bewaren</button>
+      </form>
+    </details>
     <details id="verwijder-blok" class="verwijder" hidden>
       <summary id="verwijder-titel">Verwijderen</summary>
       <form id="verwijderformulier" class="nieuwformulier">
@@ -257,6 +276,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-19h"></script>
+  <script src="app.js?v=2026-12-19i"></script>
 </body>
 </html>

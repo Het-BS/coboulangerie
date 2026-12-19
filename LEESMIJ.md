@@ -68,6 +68,15 @@ alleen code: de gegevens blijven in de kluis.
   van een afspraak staat in haar tekst en verandert niet; zet een nieuw uur in
   de opmerking.
 
+- Een taak bewerken, alleen met een opmerking: in het detailpaneel,
+  dichtgeklapt onder "Taak bewerken". Je past de tekst aan en eventueel de
+  categorie. Alleen wat vóór de herkomst staat (het eerste " — " met een
+  datum) wordt vervangen, en opnieuw afgebroken op 80 tekens; de herkomst, de
+  regels erna, de velden en de notities blijven letterlijk staan. Onderaan
+  komt een notitie: `Bewerkt: <opmerking>`, met daaronder `Was: <oude tekst>`
+  en, als die veranderde, `Categorie was: …`. De einddatum verander je met
+  Verplaatsen.
+
 - Wachten op een ander: in het detailpaneel van een taak zet je op wie je
   wacht. In `taken.md` komt dan `[wacht:: Voornaam]` vlak voor `[cat:: …]`;
   "Wacht niet meer" haalt het weg. Aan de tekst van de taak verandert niets.

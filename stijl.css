@@ -501,3 +501,7 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 .verwijder { margin-top: 1rem; }
 .verwijder summary { cursor: pointer; color: var(--te-laat); font-size: 0.9rem; padding: 6px 0; }
 .knop.knop-gevaar { background: var(--te-laat); border-color: var(--te-laat); }
+
+/* Een taak bewerken: ook dichtgeklapt. */
+.bewerk { margin-top: 1rem; }
+.bewerk summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; padding: 6px 0; }
