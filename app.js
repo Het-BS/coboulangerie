@@ -34,10 +34,13 @@ const stand = {
   bestanden: new Map(), // pad → belofte op de tekst, voor wat lui gelezen wordt
   werklijst: null, // kopjes uit paesmans/bns-werklijst.md
   werklijstOpen: new Set(),
+  bronnen: new Map(), // pad → tekst van taken.md, agenda.md en mensen/, om in te zoeken
+  zoek: "",
 };
 
 // Na het schrijven: de taken opnieuw lezen uit de tekst die net weggeschreven is.
 function vervangTaken(markdown) {
+  stand.bronnen.set("taken.md", markdown);
   stand.items = [...leesLijst(markdown, "taak", stand.mensen), ...stand.items.filter((i) => i.bron !== "taak")];
 }
 
@@ -51,12 +54,14 @@ function zoekItem(pad, regelnummer) {
 
 // Na het schrijven in een persoonsnotitie: haar beloftes opnieuw lezen.
 function vervangBeloftes(bestand, markdown) {
+  stand.bronnen.set(`mensen/${bestand}.md`, markdown);
   stand.items = [...stand.items.filter((i) => !(i.bron === "belofte" && i.bij === bestand)),
     ...leesBeloftes(markdown, bestand, stand.mensen)];
 }
 
 // Na het schrijven in agenda.md: de afspraken opnieuw lezen.
 function vervangAfspraken(markdown) {
+  stand.bronnen.set("agenda.md", markdown);
   stand.items = [...stand.items.filter((i) => i.bron !== "afspraak"), ...leesLijst(markdown, "afspraak", stand.mensen)];
 }
 
@@ -883,7 +888,7 @@ function leesPersoon(markdown, bestand) {
 
 // Open afspraken in een persoonsnotitie: de vinkjes onder "## Afspraken".
 // Ze worden alleen gelezen; die notities werk je bij in Obsidian of met Claude.
-function leesBeloftes(markdown, bestand, mensen) {
+function leesBeloftes(markdown, bestand, mensen, ookAf = false) {
   const regels = markdown.split(/\r?\n/);
   const begin = regels.findIndex((r) => /^## Afspraken\s*$/.test(r));
   if (begin === -1) return [];
@@ -892,7 +897,7 @@ function leesBeloftes(markdown, bestand, mensen) {
   const stuk = regels.slice(begin + 1, einde).join("\n");
   const naam = bestand.split("-")[0].replace(/^./, (l) => l.toUpperCase());
   return leesLijst(stuk, "belofte", mensen)
-    .filter((i) => !i.af)
+    .filter((i) => ookAf || !i.af)
     .map((i) => ({
       ...i,
       pad: `mensen/${bestand}.md`,
@@ -1582,10 +1587,133 @@ function sluitDetail() {
   verbergSluier();
 }
 
+// --- zoeken -----------------------------------------------------------------------------------
+//
+// Over alles wat de app gelezen heeft: open, afgevinkt en weggehaald, in
+// taken.md, agenda.md, de beloftes in mensen/ en de werklijst van BNS, met de
+// notities erbij. Elk woord moet erin staan; hoofdletters en accenten tellen
+// niet.
+
+const SOORT_VAN_PAD = (pad) => (pad === "taken.md" ? "taak" : pad === "agenda.md" ? "afspraak" : "belofte");
+
+// Hetzelfde als plat(), maar teken per teken, zodat de plaatsen gelijk blijven
+// en een treffer in de oorspronkelijke tekst aangeduid kan worden.
+function platGelijk(tekst) {
+  return Array.from(tekst, (t) => { const p = plat(t); return p.length === t.length ? p : t.toLowerCase(); }).join("");
+}
+
+function zoekIndex() {
+  const index = [];
+  for (const [pad, md] of stand.bronnen) {
+    const soort = SOORT_VAN_PAD(pad);
+    const items = soort === "belofte"
+      ? leesBeloftes(md, pad.replace(/^mensen\//, "").replace(/\.md$/, ""), stand.mensen, true)
+      : leesLijst(md, soort, stand.mensen);
+    for (const i of items) {
+      const open = stand.items.findIndex((j) => !j.af && j.pad === i.pad && j.regelnummer === i.regelnummer);
+      const af = i.tekst.match(/✅ (\d{4}-\d{2}-\d{2})/);
+      index.push({
+        soort,
+        staat: i.af ? "af" : "open",
+        datum: i.af && af ? af[1] : i.termijn,
+        titel: onderwerpVan(i.tekst.replace(/\s*✅ \d{4}-\d{2}-\d{2}/, "")),
+        tekst: [kaal(i.tekst), i.herkomst, i.personen.join(" "), i.categorie || "",
+          ...(i.notities || []).map((n) => `${n.moment}: ${n.tekst}`)].join("\n"),
+        pad,
+        item: i.af ? -1 : open,
+      });
+    }
+    // Wat weggehaald werd: de commentaren "<!-- Op … weggehaald" en
+    // "<!-- Notitie … weggehaald" (de oudere, met de hand, tellen ook).
+    for (const [, inhoud] of md.matchAll(/<!--([\s\S]*?)-->/g)) {
+      if (!/weggehaald/.test(inhoud)) continue;
+      const tekst = inhoud.replace(/\s+/g, " ").trim();
+      const notitie = /^Notitie /.test(tekst);
+      const datum = (tekst.match(/weggehaald,? ?(?:op )?(\d{4}-\d{2}-\d{2})/) || tekst.match(/^Op (\d{4}-\d{2}-\d{2})/) || [])[1] || null;
+      index.push({ soort: notitie ? "notitie" : soort, staat: "weg", datum, titel: titelVanWeggehaald(tekst), tekst, pad, item: -1 });
+    }
+  }
+  for (const i of stand.items.filter((j) => j.bron === "bns")) {
+    index.push({ soort: "bns", staat: "open", datum: i.termijn, titel: i.onderwerp,
+      tekst: [kaal(i.tekst), i.sectie || ""].join("\n"), pad: i.pad, item: stand.items.indexOf(i) });
+  }
+  return index;
+}
+
+// Wat er weggehaald werd, als titel: het vinkje na "Wat er stond:", de oude
+// tekst van een notitie, of anders wat er na de eerste dubbele punt staat.
+function titelVanWeggehaald(tekst) {
+  const stond = tekst.match(/Wat er stond: - \[[ xX]\] (.*?)(?: — \d|\s\[\w+::|$)/);
+  const was = /^Notitie /.test(tekst) && tekst.match(/\. Was: (.*?)$/);
+  const titel = stond ? stond[1] : was ? was[1] : tekst.replace(/^.*?weggehaald[^:]*:\s*/, "");
+  return onderwerpVan(titel);
+}
+
+function zoek(vraag, index = zoekIndex()) {
+  const woorden = plat(vraag).split(/\s+/).filter(Boolean);
+  if (!woorden.length) return [];
+  const volgorde = { open: 0, af: 1, weg: 2 };
+  return index
+    .filter((r) => { const t = plat(`${r.titel}\n${r.tekst}`); return woorden.every((w) => t.includes(w)); })
+    .sort((a, b) => volgorde[a.staat] - volgorde[b.staat] ||
+      (a.staat === "open" ? (a.datum || "9999").localeCompare(b.datum || "9999") : (b.datum || "").localeCompare(a.datum || "")));
+}
+
+// Een stuk tekst rond de eerste treffer, met de woorden aangeduid.
+function zoekFragment(tekst, vraag) {
+  const woorden = plat(vraag).split(/\s+/).filter(Boolean);
+  const vlak = tekst.replace(/\s+/g, " ");
+  const gelijk = platGelijk(vlak);
+  const eerste = Math.min(...woorden.map((w) => gelijk.indexOf(w)).filter((i) => i >= 0));
+  if (!Number.isFinite(eerste)) return "";
+  const van = Math.max(0, eerste - 50);
+  const tot = Math.min(vlak.length, eerste + 110);
+  let stuk = vlak.slice(van, tot);
+  const stukGelijk = gelijk.slice(van, tot);
+  const plekken = [];
+  for (const w of woorden) {
+    let i = stukGelijk.indexOf(w);
+    while (i !== -1) { plekken.push([i, i + w.length]); i = stukGelijk.indexOf(w, i + w.length); }
+  }
+  plekken.sort((a, b) => a[0] - b[0]);
+  let html = "";
+  let plek = 0;
+  for (const [a, b] of plekken) {
+    if (a < plek) continue;
+    html += ontsnap(stuk.slice(plek, a)) + `<mark>${ontsnap(stuk.slice(a, b))}</mark>`;
+    plek = b;
+  }
+  html += ontsnap(stuk.slice(plek));
+  return `${van > 0 ? "…" : ""}${html}${tot < vlak.length ? "…" : ""}`;
+}
+
+const SOORT_NAAM_ZOEK = { taak: "Taak", belofte: "Belofte", afspraak: "Afspraak", notitie: "Notitie", bns: "BNS" };
+
+function toonZoeken() {
+  const vraag = stand.zoek;
+  if (el("zoekveld").value !== vraag) el("zoekveld").value = vraag;
+  const lijst = el("zoekresultaten");
+  if (!vraag.trim()) {
+    lijst.innerHTML = `<li class="leeg">Typ een woord, een naam of een stuk zin. Afgevinkte en weggehaalde dingen tellen mee.</li>`;
+    return;
+  }
+  const treffers = zoek(vraag);
+  el("zoekaantal").textContent = treffers.length ? `${treffers.length} gevonden` : "";
+  lijst.innerHTML = treffers.slice(0, 100).map((r) => {
+    const staat = r.staat === "af" ? ` · afgevinkt${r.datum ? ` ${korteDatum(r.datum)}` : ""}`
+      : r.staat === "weg" ? ` · weggehaald${r.datum ? ` ${korteDatum(r.datum)}` : ""}`
+      : r.datum ? ` · ${korteDatum(r.datum)}` : "";
+    return `<li class="zoek-${r.staat}"${r.item >= 0 ? ` data-item="${r.item}"` : ""}>
+      <div class="soort">${SOORT_NAAM_ZOEK[r.soort]}${staat} · ${ontsnap(r.pad)}</div>
+      <div>${ontsnap(r.titel)}</div>
+      <div class="zacht klein">${zoekFragment(r.tekst, vraag)}</div></li>`;
+  }).join("") || `<li class="leeg">Niets gevonden.</li>`;
+}
+
 // --- tabbladen -----------------------------------------------------------------------------
 
 function huidigTab() {
-  return { "#taken": "taken", "#kalender": "kalender", "#bns": "bns" }[location.hash] || "vandaag";
+  return { "#taken": "taken", "#kalender": "kalender", "#bns": "bns", "#zoeken": "zoeken" }[location.hash] || "vandaag";
 }
 
 function toon() {
@@ -1596,6 +1724,7 @@ function toon() {
   el("paneel-taken").hidden = tab !== "taken";
   el("paneel-kalender").hidden = tab !== "kalender";
   el("paneel-bns").hidden = tab !== "bns";
+  el("paneel-zoeken").hidden = tab !== "zoeken";
   el("tegels").hidden = tab !== "taken";
   el("snelformulier").hidden = tab !== "vandaag" && tab !== "taken";
   el("snel-voorbeeld").hidden = el("snelformulier").hidden || !el("snelveld").value.trim();
@@ -1608,6 +1737,8 @@ function toon() {
     toonTabel();
   } else if (tab === "kalender") {
     toonKalender();
+  } else if (tab === "zoeken") {
+    toonZoeken();
   } else {
     toonWerklijst();
   }
@@ -1627,9 +1758,10 @@ async function laad() {
   el("tabs").hidden = !heeftSleutel;
   el("vernieuwen").hidden = !heeftSleutel;
   el("gedachte-open").hidden = !heeftSleutel;
+  el("zoek-open").hidden = !heeftSleutel;
   el("vergeten").hidden = !heeftSleutel;
   if (!heeftSleutel) {
-    ["tegels", "snelformulier", "snel-namen", "snel-voorbeeld", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns"].forEach((id) => (el(id).hidden = true));
+    ["tegels", "snelformulier", "snel-namen", "snel-voorbeeld", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns", "paneel-zoeken"].forEach((id) => (el(id).hidden = true));
     meld("");
     return;
   }
@@ -1653,6 +1785,8 @@ async function laad() {
     stand.boom = null;
     stand.gezien = new Map();
     stand.bestanden = new Map();
+    stand.bronnen = new Map([["taken.md", taken], ["agenda.md", agenda],
+      ...notities.filter(([, t]) => t).map(([naam, t]) => [`mensen/${naam}.md`, t])]);
     stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat(),
       ...(werklijst ? werklijstItems(werklijst, mensen) : [])];
     if (!stand.maand) {
@@ -2915,6 +3049,18 @@ document.addEventListener("keydown", (g) => {
   sluitGedachte();
 });
 el("gedachte-open").addEventListener("click", openGedachte);
+el("zoek-open").addEventListener("click", () => {
+  if (location.hash !== "#zoeken") location.hash = "#zoeken";
+  setTimeout(() => el("zoekveld").focus(), 0);
+});
+el("zoekformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  el("zoekveld").blur();
+});
+el("zoekveld").addEventListener("input", () => {
+  stand.zoek = el("zoekveld").value;
+  toonZoeken();
+});
 el("gedachte-sluiten").addEventListener("click", sluitGedachte);
 el("gedachten-lijst").addEventListener("click", (g) => {
   const bewerk = g.target.closest("[data-gedachte-bewerk]");

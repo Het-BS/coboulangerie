@@ -17,6 +17,14 @@ alleen code: de gegevens blijven in de kluis.
   deed (open beloftes zonder `[door:: ]` die nog niet hoger staan) en Wachten
   op een ander (taken met `[wacht:: ]` en beloftes met `[door:: ]` die nog
   niet hoger staan). Een tik opent het gewone detailpaneel.
+- Zoeken met "Zoeken" (het vergrootglas op de gsm) bovenaan: één veld over
+  taken, afspraken, beloftes in `mensen/`, hun notities en de werklijst van
+  BNS. Afgevinkte en weggehaalde dingen tellen mee: een `- [x]` die er nog
+  staat, en de commentaren `<!-- … weggehaald … -->`, ook de oudere die met de
+  hand geschreven zijn. Elk woord moet erin staan; hoofdletters en accenten
+  tellen niet. Eerst wat open is (op datum), dan wat afgevinkt of weggehaald
+  is (nieuwste eerst). Een tik op iets wat open is, opent het detailpaneel.
+  Wat `sessie` al naar `sessies/` verhuisde, en gedachten, vindt het niet.
 - Tegels met wat te laat is, vandaag, deze week, de afspraken van deze week,
   en wat stilligt.
 - Liggengebleven: een open taak of belofte ligt stil als de nieuwste datum in

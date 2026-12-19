@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-19u">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-19w">
 </head>
 <body>
   <header class="balk">
@@ -25,6 +25,7 @@
         <a href="#kalender" data-tab="kalender">Kalender</a>
         <a href="#bns" data-tab="bns">BNS</a>
       </nav>
+      <button id="zoek-open" class="knop-licht" type="button" aria-label="Zoeken" hidden><span class="lang">Zoeken</span><span class="kort" aria-hidden="true"><svg class="vergrootglas" viewBox="0 0 16 16" width="16" height="16"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 10l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></button>
       <button id="gedachte-open" class="knop-licht" type="button" aria-label="Gedachte" hidden><span class="lang">Gedachte</span><span class="kort" aria-hidden="true">✎</span></button>
       <button id="vernieuwen" class="knop-licht" type="button" aria-label="Vernieuwen" hidden><span class="lang">Vernieuwen</span><span class="kort" aria-hidden="true">↻</span></button>
     </div>
@@ -108,6 +109,16 @@
           </div>
           <ul class="daglijst" id="daglijst"></ul>
         </div>
+      </div>
+    </section>
+    <section id="paneel-zoeken" hidden>
+      <form class="snel" id="zoekformulier">
+        <input id="zoekveld" type="search" autocomplete="off" enterkeyhint="search" aria-label="Zoeken"
+               placeholder="Zoeken in taken, beloftes, afspraken en notities">
+      </form>
+      <p class="zacht" id="zoekaantal"></p>
+      <div class="kaart lijstkaart">
+        <ul class="daglijst zoeklijst" id="zoekresultaten"></ul>
       </div>
     </section>
     <section id="paneel-bns" hidden>
@@ -290,6 +301,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-19u"></script>
+  <script src="app.js?v=2026-12-19w"></script>
 </body>
 </html>

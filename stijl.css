@@ -521,3 +521,10 @@ div.nieuwformulier { display: flex; }
 /* Een melding in een paneel, met "Ongedaan maken". Leeg neemt ze geen plaats. */
 .binnen-melding { margin: 0 0 10px; font-size: 0.9rem; color: var(--zacht); }
 .binnen-melding:empty { display: none; }
+
+/* Zoeken. Afgevinkt en weggehaald staan er zachter bij; alleen wat open is,
+   opent het detailpaneel. */
+.zoeklijst mark { background: var(--accent-zacht); color: inherit; padding: 0 1px; border-radius: 2px; }
+.zoeklijst li.zoek-af, .zoeklijst li.zoek-weg { opacity: 0.75; }
+.zoeklijst li[data-item] { cursor: pointer; }
+.vergrootglas { display: block; }

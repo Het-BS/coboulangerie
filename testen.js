@@ -345,6 +345,28 @@ test("leesSnelSoort: belofte, belofte van en afspraak", () => {
   gelijk(app("leesSnelSoort")("beloftes nakijken #p morgen").soort, "taak");
 });
 
+test("zoek: open, afgevinkt en weggehaald, zonder accenten", () => {
+  const stand = app("stand");
+  const taken = regels("## Open", "", PRINTER,
+    "- [x] Café bellen ✅ 2026-12-18 — 2026-12-10, eigen zeggen [cat:: BNS] [due:: 2026-12-19]",
+    "      - Notitie 2026-12-17 09:00, via de app: printer stuk",
+    "", "<!-- Op 2026-12-19 10:00 weggehaald, eigen zeggen, via de app: Dubbel",
+    "     Wat er stond:", "     - [ ] Printer bestellen [cat:: BNS] [due:: 2026-12-20] -->", "");
+  stand.mensen = new Set();
+  stand.bronnen = new Map([["taken.md", taken]]);
+  stand.items = app("leesLijst")(taken, "taak", stand.mensen);
+  const r = app("zoek")("PRINTER");
+  gelijk(r.map((t) => [t.staat, t.soort]), [["open", "taak"], ["af", "taak"], ["weg", "taak"]]);
+  gelijk(r[0].item, 0);
+  gelijk(app("zoek")("cafe").length, 1);
+  gelijk(app("zoek")("printer dubbel").length, 1);
+  gelijk(r[2].titel, "Printer bestellen");
+  gelijk(app("titelVanWeggehaald")("Op 2026-12-10 weggehaald, eigen zeggen, in gesprek: de mail aan Kris (verstuurd)."),
+    "de mail aan Kris (verstuurd)");
+  gelijk(app("titelVanWeggehaald")("Notitie 2026-12-16 09:00 weggehaald x, eigen zeggen, via de app: weg. Was: Voicemail"), "Voicemail");
+  gelijk(app("zoekFragment")("Eén café, nog een Café", "cafe"), "Eén <mark>café</mark>, nog een <mark>Café</mark>");
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);
