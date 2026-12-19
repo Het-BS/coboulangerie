@@ -33,6 +33,13 @@ alleen code: de gegevens blijven in de kluis.
   Ze krijgt "ligt 3 weken stil" in de lijst en op Vandaag, en het detailpaneel
   toont wanneer ze laatst bewoog. Er wordt niets weggeschreven. De drempel is
   `STIL_NA` bovenaan `app.js`.
+- Terugblik op de voorbije week, onderaan Vandaag: wat er de voorbije zeven
+  dagen via de app gebeurde, per soort (afgevinkt, toegevoegd, verplaatst,
+  bewerkt, verwijderd, notities, wachten, gedachten, ongedaan gemaakt), uit de
+  commitberichten op `main`. Klap je een soort open, dan haalt de app per
+  commit op wat er veranderde, met de taak erbij; staat die te ver boven de
+  wijziging, dan leest ze de versie van het bestand na die commit. Commits van
+  Claude of Obsidian telt ze apart, zonder ze te tonen.
 - Vaak verplaatst: de app telt hoe vaak een taak, belofte of afspraak al
   verplaatst werd, uit de notities "Verplaatst van … naar …" en uit
   "Verplaatst naar", "Uitgesteld naar" of "Verlengd naar" in de tekst. Vanaf

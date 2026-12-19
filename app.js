@@ -1607,7 +1607,7 @@ function openDetail(index) {
 }
 
 function verbergSluier() {
-  if (["detail", "nieuw", "belofte", "afspraak", "gedachte"].every((id) => el(id).hidden)) el("sluier").hidden = true;
+  if (["detail", "nieuw", "belofte", "afspraak", "gedachte", "terugblik"].every((id) => el(id).hidden)) el("sluier").hidden = true;
 }
 
 function sluitDetail() {
@@ -3010,6 +3010,164 @@ async function bewaarGedachteBewerking(vak) {
   }
 }
 
+// --- terugblik op de week --------------------------------------------------------------------
+//
+// Uit de commits van de voorbije zeven dagen op main: wat er via de app
+// gebeurde, per soort, met het bericht dat de app zelf schreef. Welke taak het
+// was, staat in de wijziging van de commit; die wordt pas opgehaald als je een
+// soort openklapt.
+
+const TERUGBLIK_SOORTEN = [
+  ["ongedaan", "Ongedaan gemaakt", /^Ongedaan gemaakt via de app|ongedaan gemaakt$/],
+  ["afgevinkt", "Afgevinkt", /afgevinkt via de app$/],
+  ["toegevoegd", "Toegevoegd", /toegevoegd via de app$/],
+  ["verplaatst", "Verplaatst", /verplaatst via de app$/],
+  ["bewerkt", "Bewerkt", /bewerkt via de app$/],
+  ["verwijderd", "Verwijderd", /verwijderd via de app$/],
+  ["notitie", "Notities", /^Notitie bij een .* via de app$/],
+  ["wacht", "Wachten op een ander", /wacht (niet meer|op een ander), via de app$/],
+  ["gedachte", "Gedachten", /^Gedachte in de inbox via de app$/],
+];
+
+function soortVanBericht(bericht) {
+  const eerste = bericht.split("\n")[0].trim();
+  const soort = TERUGBLIK_SOORTEN.find(([, , patroon]) => patroon.test(eerste));
+  return soort ? soort[0] : null;
+}
+
+// De regels die erbij kwamen in een wijziging, schoongemaakt tot iets leesbaars:
+// zonder "- [ ]", velden en het begin van een notitie.
+// Staat het vinkje buiten de context van de wijziging, en is de versie van het
+// bestand na de commit meegegeven, dan wordt het daarin opgezocht, vanaf de
+// regel die erbij kwam naar boven.
+function regelsUitPatch(patch, soort, bestand = null) {
+  const alle = (patch || "").split("\n");
+  const nieuweRegels = bestand ? bestand.split("\n") : null;
+  let nummer = 0; // regelnummer in de nieuwe versie
+  const kies = {
+    afgevinkt: (r) => /✅/.test(r),
+    toegevoegd: (r) => /^- \[ \]/.test(r),
+    verplaatst: (r) => /Verplaatst van|Einddatum /.test(r),
+    verwijderd: (r) => /weggehaald/.test(r),
+    notitie: (r) => NOTITIE.test(r),
+    bewerkt: (r) => /Bewerkt/.test(r),
+    gedachte: (r) => r.trim() && !/^## /.test(r),
+  }[soort] || ((r) => r.trim());
+  const schoon = (r) => kaal(r
+    .replace(/^\s*<!--\s*/, "").replace(/\s*-->\s*$/, "")
+    .replace(/^\s*- \[[ xX]\]\s*/, "")
+    .replace(/^\s*- Notitie [\d-]+(?: [\d:]+)?, via de app: ?/, "")
+    .replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, "")
+    .trim());
+  const uit = [];
+  let vinkje = ""; // de eerste regel van het laatste vinkje erboven, ook als context
+  const titel = (inhoud) => onderwerpVan(schoon(inhoud).replace(/\s*✅ \S+/, "").replace(/\s—\s*\d{4}.*$/, ""));
+  for (const r of alle) {
+    const kop = r.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if (kop) { nummer = Number(kop[1]) - 1; vinkje = ""; continue; }
+    if (r.startsWith("+++") || r.startsWith("---") || r.startsWith("\\")) continue;
+    if (!r.startsWith("-")) nummer++;
+    const inhoud = r.slice(1);
+    if (/^- \[[ xX]\]/.test(inhoud) && !r.startsWith("-")) vinkje = titel(inhoud);
+    if (!r.startsWith("+") || !kies(inhoud)) continue;
+    const regel = schoon(inhoud);
+    if (!regel) continue;
+    // Bij een notitie, verplaatsing of bewerking: waar ze bij hoort, ervoor.
+    let bij = vinkje;
+    if (!bij && nieuweRegels) {
+      for (let i = nummer - 2; i >= 0; i--) {
+        if (/^- \[[ xX]\]/.test(nieuweRegels[i])) { bij = titel(nieuweRegels[i]); break; }
+        if (!/^\s+\S/.test(nieuweRegels[i])) break;
+      }
+    }
+    const erbij = ["verplaatst", "notitie", "bewerkt"].includes(soort) && bij && !/^- \[/.test(inhoud);
+    uit.push(erbij ? `${bij} → ${regel}` : regel);
+  }
+  return uit;
+}
+
+async function leesWeek(sleutel) {
+  const sinds = vandaag();
+  sinds.setDate(sinds.getDate() - 7);
+  const commits = [];
+  for (let pagina = 1; pagina <= 5; pagina++) {
+    const url = `https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}/commits` +
+      `?sha=${KLUIS.tak}&since=${sinds.toISOString()}&per_page=100&page=${pagina}`;
+    const antwoord = await fetch(url, { headers: koppen(sleutel), cache: "no-store" });
+    if (!antwoord.ok) throw new Error(`De geschiedenis kon niet gelezen worden (${antwoord.status}).`);
+    const deel = await antwoord.json();
+    commits.push(...deel);
+    if (deel.length < 100) break;
+  }
+  return commits.map((c) => ({ sha: c.sha, bericht: c.commit.message, datum: c.commit.author.date, soort: soortVanBericht(c.commit.message) }));
+}
+
+async function openTerugblik() {
+  sluitDetail();
+  el("terugblik").hidden = false;
+  el("sluier").hidden = false;
+  const doel = el("terugblik-inhoud");
+  doel.innerHTML = `<p class="zacht">Bezig met lezen…</p>`;
+  try {
+    const commits = await leesWeek(leesSleutel());
+    stand.week = commits;
+    const viaApp = commits.filter((c) => c.soort);
+    const anders = commits.length - viaApp.length;
+    const per = TERUGBLIK_SOORTEN.map(([sleutel, naam]) => [sleutel, naam, viaApp.filter((c) => c.soort === sleutel)])
+      .filter(([, , lijst]) => lijst.length);
+    doel.innerHTML = (per.length ? per.map(([sleutel, naam, lijst]) => `<details class="sectie" data-terugblik="${sleutel}">
+        <summary><span>${naam}</span><span class="aantal">${lijst.length}</span></summary>
+        <ul class="notitielijst" data-terugblik-lijst="${sleutel}"><li class="leeg">Bezig met lezen…</li></ul>
+      </details>`).join("") : `<p class="zacht">De voorbije zeven dagen gebeurde er niets via de app.</p>`) +
+      `<p class="zacht klein">${anders ? `Daarnaast ${anders === 1 ? "één andere wijziging" : `${anders} andere wijzigingen`} in de kluis, niet via de app (Claude of Obsidian).` : ""}</p>`;
+  } catch (fout) {
+    doel.innerHTML = `<p class="zacht">${ontsnap(fout.message)}</p>`;
+  }
+}
+
+async function toonTerugblikSoort(sleutel) {
+  const vak = el("terugblik-inhoud").querySelector(`[data-terugblik-lijst="${sleutel}"]`);
+  if (!vak || vak.dataset.gelezen) return;
+  vak.dataset.gelezen = "ja";
+  const lijst = (stand.week || []).filter((c) => c.soort === sleutel).slice(0, 40);
+  const sleutelGH = leesSleutel();
+  try {
+    const details = await Promise.all(lijst.map(async (c) => {
+      const antwoord = await fetch(`https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}/commits/${c.sha}`,
+        { headers: koppen(sleutelGH) });
+      if (!antwoord.ok) return { c, regels: [], pad: "" };
+      const commit = await antwoord.json();
+      const bestanden = commit.files || [];
+      const regels = [];
+      for (const b of bestanden) {
+        let r = regelsUitPatch(b.patch, sleutel);
+        // Geen vinkje in de context: de versie na de commit lezen en daarin zoeken.
+        if (["verplaatst", "notitie", "bewerkt"].includes(sleutel) && r.some((x) => !x.includes(" → "))) {
+          const versie = await fetch(`${apiUrl(b.filename)}?ref=${c.sha}`, {
+            headers: { ...koppen(sleutelGH), Accept: "application/vnd.github.raw+json" } });
+          if (versie.ok) r = regelsUitPatch(b.patch, sleutel, await versie.text());
+        }
+        regels.push(...r);
+      }
+      return { c, pad: bestanden.map((b) => b.filename).join(", "), regels };
+    }));
+    vak.innerHTML = details.map(({ c, regels, pad }) => {
+      const d = new Date(c.datum);
+      const wanneer = `${DAGEN[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} ${uur(d)}`;
+      const wat = regels.length ? regels.slice(0, 3).map((r) => `<div>${opmaak(r.length > 160 ? `${r.slice(0, 157)}…` : r)}</div>`).join("")
+        : `<div class="zacht">${ontsnap(c.bericht.split("\n")[0])}</div>`;
+      return `<li><div class="soort">${wanneer} · ${ontsnap(pad)}</div>${wat}</li>`;
+    }).join("") + (stand.week.filter((c) => c.soort === sleutel).length > 40 ? `<li class="leeg">En meer; alleen de nieuwste 40 staan hier.</li>` : "");
+  } catch (fout) {
+    vak.innerHTML = `<li class="leeg">${ontsnap(fout.message)}</li>`;
+  }
+}
+
+function sluitTerugblik() {
+  el("terugblik").hidden = true;
+  verbergSluier();
+}
+
 const GEDACHTE_KLAD = "overzicht.gedachte";
 
 function openGedachte() {
@@ -3223,6 +3381,7 @@ el("sluier").addEventListener("click", () => {
   sluitBelofte();
   sluitAfspraak();
   sluitGedachte();
+  sluitTerugblik();
 });
 document.addEventListener("keydown", (g) => {
   if (g.key !== "Escape") return;
@@ -3231,7 +3390,13 @@ document.addEventListener("keydown", (g) => {
   sluitBelofte();
   sluitAfspraak();
   sluitGedachte();
+  sluitTerugblik();
 });
+el("terugblik-open").addEventListener("click", openTerugblik);
+el("terugblik-sluiten").addEventListener("click", sluitTerugblik);
+el("terugblik-inhoud").addEventListener("toggle", (g) => {
+  if (g.target.open && g.target.dataset.terugblik) toonTerugblikSoort(g.target.dataset.terugblik);
+}, true);
 el("gedachte-open").addEventListener("click", openGedachte);
 el("zoek-open").addEventListener("click", () => {
   if (location.hash !== "#zoeken") location.hash = "#zoeken";

@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-20c">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-20f">
 </head>
 <body>
   <header class="balk">
@@ -58,6 +58,7 @@
     <section id="paneel-vandaag" hidden>
       <h2 id="vandaag-titel" class="vandaag-titel"></h2>
       <div class="vandaag-opzet" id="vandaag-blokken"></div>
+      <button type="button" class="knop-link" id="terugblik-open">Terugblik op de voorbije week</button>
     </section>
 
     <section id="tegels" class="tegels" hidden></section>
@@ -284,6 +285,14 @@
       <button type="submit" class="knop" id="afspraak-knop">Toevoegen</button>
     </form>
   </aside>
+  <aside id="terugblik" class="detail" hidden>
+    <div class="detail-kop">
+      <h2>De voorbije week</h2>
+      <button type="button" class="knop-rond" id="terugblik-sluiten" aria-label="Sluiten">×</button>
+    </div>
+    <p class="zacht">Wat er de voorbije zeven dagen via de app gebeurde, uit de geschiedenis van de kluis. Klap een soort open om te zien wat het was.</p>
+    <div id="terugblik-inhoud"></div>
+  </aside>
   <aside id="gedachte" class="detail" hidden>
     <div class="detail-kop">
       <h2>Gedachte</h2>
@@ -307,6 +316,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-20c"></script>
+  <script src="app.js?v=2026-12-20f"></script>
 </body>
 </html>

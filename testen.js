@@ -418,6 +418,33 @@ test("maakIcs: met uur, hele dag, tekens en lange regels", () => {
   gelijk(ics.endsWith("END:VCALENDAR\r\n"), true);
 });
 
+test("soortVanBericht: elk bericht dat de app schrijft", () => {
+  const s = app("soortVanBericht");
+  gelijk(["Taak afgevinkt via de app", "Afvinken via de app ongedaan gemaakt", "Ongedaan gemaakt via de app: Taak bewerkt via de app",
+    "Belofte toegevoegd via de app", "Afspraak verplaatst via de app", "Notitie bij een belofte bewerkt via de app",
+    "Notitie bij een taak verwijderd via de app", "Notitie bij een afspraak via de app", "Taak wacht op een ander, via de app",
+    "Gedachte in de inbox via de app", "Gedachte verwijderd via de app", "Sessie: werklijst bijgewerkt"].map(s),
+  ["afgevinkt", "ongedaan", "ongedaan", "toegevoegd", "verplaatst", "bewerkt", "verwijderd", "notitie", "wacht",
+    "gedachte", "verwijderd", null]);
+});
+
+test("regelsUitPatch: alleen wat erbij kwam, leesbaar", () => {
+  const patch = regels("@@ -3,2 +3,3 @@", " - [ ] Iets [due:: 2026-12-20]",
+    "-- [ ] Printer — 2026-12-18 [cat:: BNS] [due:: 2026-12-23]",
+    "+- [x] Printer — 2026-12-18 ✅ 2026-12-19 [cat:: BNS] [due:: 2026-12-23]",
+    "+      - Notitie 2026-12-19 10:00, via de app: Verplaatst van maandag 21/12 naar dinsdag 22/12: ziek");
+  gelijk(app("regelsUitPatch")(patch, "afgevinkt"), ["Printer — 2026-12-18 ✅ 2026-12-19"]);
+  gelijk(app("regelsUitPatch")(patch, "verplaatst"), ["Printer → Verplaatst van maandag 21/12 naar dinsdag 22/12: ziek"]);
+  const ver = regels("@@ -9,2 +9,3 @@", "       regel drie", "       [cat:: BNS] [due:: 2026-12-23]",
+    "+      - Notitie 2026-12-19 10:00, via de app: Verplaatst van a naar b: ziek");
+  const na = regels("x", "", "", "", "- [ ] Lange taak — 2026-12-10", "       regel twee", "       regel", "       regel",
+    "       regel drie", "       [cat:: BNS] [due:: 2026-12-23]", "      - Notitie 2026-12-19 10:00, via de app: Verplaatst van a naar b: ziek");
+  gelijk(app("regelsUitPatch")(ver, "verplaatst"), ["Verplaatst van a naar b: ziek"]);
+  gelijk(app("regelsUitPatch")(ver, "verplaatst", na), ["Lange taak → Verplaatst van a naar b: ziek"]);
+  gelijk(app("regelsUitPatch")("+<!-- Op x weggehaald, eigen zeggen, via de app: dubbel", "verwijderd"),
+    ["Op x weggehaald, eigen zeggen, via de app: dubbel"]);
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);
