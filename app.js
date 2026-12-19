@@ -468,13 +468,19 @@ function voegAfspraakToe(markdown, nieuw) {
   return regels.join("\n");
 }
 
-// Een afspraak weghalen uit agenda.md, alleen met een opmerking. Er gaat niets
+// Een afspraak of belofte weghalen, alleen met een opmerking. Er gaat niets
 // verloren: het blok komt letterlijk in een commentaar, zoals de kluis dat
-// zelf doet ("<!-- Op … weggehaald … -->"), vlak onder de afspraken en boven
-// de oudere commentaren. Met de opmerking erbij, ook letterlijk.
-function verwijderAfspraak(markdown, eersteRegel, regelnummer, moment, opmerking) {
+// zelf doet ("<!-- Op … weggehaald … -->"), vlak onder de vinkjes van die
+// sectie ("## Wat eraan komt" in agenda.md, "## Afspraken" in mensen/) en
+// boven de oudere commentaren. Met de opmerking erbij, ook letterlijk.
+const VERWIJDER_KOP = {
+  afspraak: /^## Wat eraan komt\s*$/,
+  belofte: /^## Afspraken\s*$/,
+};
+
+function verwijderVinkje(markdown, eersteRegel, regelnummer, moment, opmerking, kopPatroon) {
   const [eerste, ...rest] = opmerking.split(/\r?\n/).filter((r) => r.trim() !== "");
-  if (!eerste) throw new Error("Zeg waarom de afspraak weg mag. Er is niets weggeschreven.");
+  if (!eerste) throw new Error("Zeg waarom het weg mag. Er is niets weggeschreven.");
   const regels = markdown.split("\n");
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
   // "-->" zou het commentaar te vroeg sluiten.
@@ -490,9 +496,8 @@ function verwijderAfspraak(markdown, eersteRegel, regelnummer, moment, opmerking
   regels.splice(begin, einde - begin);
   if (begin > 0 && regels[begin - 1] === "" && regels[begin] === "") regels.splice(begin, 1);
 
-  // Na de laatste afspraak onder "## Wat eraan komt", met een witregel ervoor
-  // en erna.
-  const kop = regels.findIndex((r) => /^## Wat eraan komt\s*$/.test(r));
+  // Na het laatste vinkje onder de kop, met een witregel ervoor en erna.
+  const kop = regels.findIndex((r) => kopPatroon.test(r));
   let plek;
   if (kop === -1) {
     plek = Math.min(begin, regels.length);
@@ -1340,7 +1345,11 @@ function openDetail(index) {
   el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
     (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
-  el("verwijder-blok").hidden = i.bron !== "afspraak" || i.af;
+  el("verwijder-blok").hidden = !VERWIJDER_KOP[i.bron] || i.af;
+  el("verwijder-titel").textContent = i.bron === "belofte" ? "Belofte verwijderen" : "Afspraak verwijderen";
+  el("verwijder-uitleg").textContent = `${i.bron === "belofte" ? "De belofte" : "De afspraak"} gaat uit de lijst in ` +
+    `${i.pad}. Wat er stond komt er letterlijk in een commentaar onder, met je opmerking, zoals de kluis dat ` +
+    "zelf doet. Is ze gedaan, vink ze dan liever af.";
   el("verwijder-blok").open = false;
   el("verwijder-reden").value = "";
   el("verwijderformulier").dataset.item = String(index);
@@ -1584,22 +1593,23 @@ async function bewaarVerplaatsing(index) {
   }
 }
 
-// --- een afspraak verwijderen -----------------------------------------------------------
+// --- een afspraak of belofte verwijderen ------------------------------------------------
 
 async function bewaarVerwijdering(index) {
   const item = stand.items[index];
   const sleutel = leesSleutel();
   const opmerking = el("verwijder-reden").value;
-  if (!item || item.bron !== "afspraak" || item.af || !sleutel || !opmerking.trim()) return;
+  if (!item || !VERWIJDER_KOP[item.bron] || item.af || !sleutel || !opmerking.trim()) return;
   el("verwijderknop").disabled = true;
   meld("Bezig met verwijderen…");
   try {
-    const nieuw = await wijzigBestand("agenda.md", sleutel, "Afspraak verwijderd via de app", (inhoud) =>
-      verwijderAfspraak(inhoud, item.eersteRegel, item.regelnummer, nu(), opmerking));
-    vervangAfspraken(nieuw);
+    const bericht = item.bron === "belofte" ? "Belofte verwijderd via de app" : "Afspraak verwijderd via de app";
+    const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) =>
+      verwijderVinkje(inhoud, item.eersteRegel, item.regelnummer, nu(), opmerking, VERWIJDER_KOP[item.bron]));
+    vervangNa(item.pad, nieuw);
     sluitDetail();
     toon();
-    meld(`Verwijderd: ${item.onderwerp}. Ze staat nog als commentaar in agenda.md.`);
+    meld(`Verwijderd: ${item.onderwerp}. Ze staat nog als commentaar in ${item.pad}.`);
   } catch (fout) {
     meld(fout.message, true);
   } finally {
