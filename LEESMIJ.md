@@ -279,6 +279,13 @@ alleen code: de gegevens blijven in de kluis.
   Een voornaam die twee keer voorkomt, koppelt niet: schrijf dan de
   volledige naam. Pas met een link toont de voorbereiding op een afspraak de
   taken bij die persoon.
+- Na een afspraak: bovenaan Vandaag staan de afspraken van de voorbije zeven
+  dagen die nog open zijn, en die van vandaag waarvan het uur voorbij is (als
+  er een uur in de tekst staat). Per afspraak: "Belofte bij …" voor elke
+  gelinkte persoon, "… vragen beantwoorden" als er open vragen aan die
+  persoon zijn, "Hoe was het?" (een gedachte die begint met de afspraak; die
+  gaat via `verwerken` naar het dagboek) en "Afvinken". Ze blijft staan tot je
+  ze afvinkt.
 - Voorbereiding op een afspraak: tik in de kalender op een afspraak die naar
   iemand in `mensen/` linkt. Je ziet de open vragen en beloftes bij die persoon (met
   "door …" als er `[door:: …]` bij staat), de open taken die naar hem of haar

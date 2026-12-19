@@ -587,6 +587,16 @@ test("gaatOverBns: BNS in de tekst, of iemand van BNS gelinkt", () => {
   gelijk(app("leesPersoon")("---\nbedrijf: BNS hybrIT\n---\n# Jan Peeters\n", "jan-peeters").bedrijf, "BNS hybrIT");
 });
 
+test("isVoorbij: gisteren, vandaag na het uur, niet te lang geleden", () => {
+  const a = (termijn, tekst = "Overleg", af = false) => ({ bron: "afspraak", termijn, tekst, af });
+  const om = (u, m = 0) => new (vm.runInContext("Date", context))(2026, 11, 19, u, m);
+  const v = app("isVoorbij");
+  gelijk([v(a("2026-12-18"), om(10)), v(a("2026-12-10"), om(10)), v(a("2026-12-18", "x", true), om(10)), v(a("2026-12-20"), om(10))],
+    [true, false, false, false]);
+  gelijk([v(a("2026-12-19", "Om 14u overleg"), om(14, 30)), v(a("2026-12-19", "Om 14u overleg"), om(15)),
+    v(a("2026-12-19", "van 9 tot 11 uur"), om(11)), v(a("2026-12-19", "voormiddag"), om(23))], [false, true, true, false]);
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

@@ -1640,6 +1640,63 @@ function vandaagBlok(titel, soort, items, leeg, uitleg = "") {
     <ul class="daglijst">${lijst}</ul></div>`;
 }
 
+// --- na een afspraak -------------------------------------------------------------------------
+//
+// Afspraken van de voorbije dagen die nog openstaan, en die van vandaag
+// waarvan het uur voorbij is: wat werd er beloofd, wat was het antwoord op je
+// vragen, hoe was het? Tot je de afspraak afvinkt.
+
+const NA_AFSPRAAK_DAGEN = 7;
+
+function isVoorbij(i, nu = new Date()) {
+  if (i.bron !== "afspraak" || i.af || !i.termijn) return false;
+  const dagen = dagenTot(i.termijn);
+  if (dagen < 0) return dagen >= -NA_AFSPRAAK_DAGEN;
+  if (dagen > 0) return false;
+  const uur = uurUitTekst(i.tekst);
+  if (!uur) return false;
+  const [u, m] = uur.tot || [uur.van[0] + 1, uur.van[1]];
+  return nu.getHours() * 60 + nu.getMinutes() >= u * 60 + m;
+}
+
+function naAfspraakBlok() {
+  const voorbij = stand.items.filter((i) => isVoorbij(i)).sort((a, b) => b.termijn.localeCompare(a.termijn));
+  if (!voorbij.length) return "";
+  return `<div class="kaart vandaag-blok na-afspraak">
+    <h2>Na een afspraak <span class="aantal">${voorbij.length}</span></h2>
+    <p class="zacht uitleg">Wat werd er beloofd, wat waren de antwoorden, hoe was het? Vink de afspraak af als alles genoteerd is.</p>
+    <ul class="daglijst">${voorbij.map((i) => {
+      const index = stand.items.indexOf(i);
+      const personen = i.bestanden.filter((b) => stand.personen.has(b));
+      const vragen = stand.items.filter((v) => v.bron === "vraag" && !v.af && personen.includes(v.bij)).length;
+      const knop = (actie, tekst, extra = "") =>
+        `<button type="button" class="knop knop-tweede" data-na="${index}" data-actie="${actie}"${extra}>${ontsnap(tekst)}</button>`;
+      return `<li class="afspraak"><div class="soort">${korteDatum(i.termijn)}, ${relatief(i.termijn)}</div>
+        <div>${ontsnap(i.onderwerp)}</div>
+        <div class="twijfel-knoppen">
+          ${personen.map((b) => knop("belofte", `Belofte bij ${stand.personen.get(b).voornaam}`, ` data-bestand="${ontsnap(b)}"`)).join("")}
+          ${vragen ? knop("open", vragen === 1 ? "1 vraag beantwoorden" : `${vragen} vragen beantwoorden`) : ""}
+          ${knop("gedachte", "Hoe was het?")}
+          ${knop("af", "✓ Afvinken")}
+        </div></li>`;
+    }).join("")}</ul></div>`;
+}
+
+function naAfspraakActie(index, actie, bestand) {
+  const i = stand.items[index];
+  if (!i) return;
+  if (actie === "belofte") openBelofte(bestand);
+  else if (actie === "open") openDetail(index);
+  else if (actie === "af") afvinken(index);
+  else if (actie === "gedachte") {
+    openGedachte();
+    const begin = `Na ${i.onderwerp} (${korteDatum(i.termijn)}): `;
+    if (!el("gedachte-tekst").value.trim()) el("gedachte-tekst").value = begin;
+    const veld = el("gedachte-tekst");
+    veld.setSelectionRange(veld.value.length, veld.value.length);
+  }
+}
+
 function toonVandaag() {
   const nu = vandaag();
   el("vandaag-titel").textContent = `${DAGEN_VOLUIT[nu.getDay()]} ${nu.getDate()} ${MAANDEN[nu.getMonth()]}`;
@@ -1674,6 +1731,8 @@ function toonVandaag() {
     <ul class="daglijst">${twijfels.map((t, k) => `<li><div class="soort">${ontsnap(t.soort)}${t.pad ? ` · ${ontsnap(t.pad)}` : ""}</div>
       <div>${ontsnap(twijfelZin(t))}</div>${t.tekst && t.soort !== "anders" ? `<div class="zacht klein">${ontsnap(t.tekst)}</div>` : ""}
       <div class="twijfel-knoppen">${twijfelKnoppen(t, k)}</div></li>`).join("")}</ul></div>` : "";
+  el("na-afspraak").innerHTML = naAfspraakBlok();
+  el("na-afspraak").hidden = !el("na-afspraak").innerHTML;
   el("vandaag-blokken").innerHTML = `<div class="vandaag-kolom">${[
     vandaagBlok("Te laat", "te-laat", teLaat, "Niets te laat."),
     vandaagBlok("Vandaag", "vandaag", vandaagItems, "Niets dat vandaag afloopt."),
@@ -4282,6 +4341,10 @@ document.addEventListener("keydown", (g) => {
   sluitPersoon();
 });
 el("terugblik-open").addEventListener("click", openTerugblik);
+el("na-afspraak").addEventListener("click", (g) => {
+  const knop = g.target.closest("[data-na]");
+  if (knop) naAfspraakActie(Number(knop.dataset.na), knop.dataset.actie, knop.dataset.bestand);
+});
 el("twijfels").addEventListener("click", (g) => {
   const knop = g.target.closest("[data-twijfel]");
   if (!knop) return;

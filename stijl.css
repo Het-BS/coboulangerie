@@ -554,3 +554,5 @@ div.nieuwformulier { display: flex; }
 #twijfels { margin-bottom: 14px; }
 .twijfels { --kleur: var(--vandaag); }
 .twijfel-knoppen { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+#na-afspraak { margin-bottom: 14px; }
+.na-afspraak { --kleur: var(--afspraak); }
