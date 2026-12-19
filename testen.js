@@ -243,6 +243,10 @@ test("verwijderVinkje: een taak gaat in een commentaar, ook met --> erin", () =>
     ""));
 });
 
+test("verplaatsKeuzes: vanaf vandaag", () => {
+  gelijk(app("verplaatsKeuzes")().map(([, d]) => d), ["2026-12-20", "2026-12-21", "2026-12-26", "2027-01-02"]);
+});
+
 // --- afspraken -------------------------------------------------------------------------------
 
 test("voegAfspraakToe: na de laatste afspraak, boven de commentaren", () => {

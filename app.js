@@ -1514,6 +1514,7 @@ function openDetail(index) {
   el("verplaats-blok").hidden = !verplaatsbaar;
   el("verplaatsformulier").dataset.item = String(index);
   el("verplaats-datum").value = i.termijn || "";
+  toonVerplaatsKeuzes();
   el("verplaats-reden").value = "";
   el("verplaats-titel").textContent = i.bron === "afspraak" ? "Afspraak verplaatsen"
     : i.termijn ? "Einddatum verplaatsen" : "Einddatum geven";
@@ -1758,6 +1759,19 @@ async function bewaarNotitie(index) {
 }
 
 // --- verplaatsen ---------------------------------------------------------------------------
+
+// Snelkeuzes boven het datumveld, gerekend vanaf vandaag. Ze vullen alleen de
+// datum in; de opmerking blijft verplicht.
+function verplaatsKeuzes() {
+  const maandag = plusDagen(((8 - vandaag().getDay()) % 7) || 7);
+  return [["Morgen", plusDagen(1)], ["Maandag", maandag], ["Over een week", plusDagen(7)],
+    ["Over twee weken", plusDagen(14)]];
+}
+
+function toonVerplaatsKeuzes() {
+  el("verplaats-snel").innerHTML = verplaatsKeuzes().map(([naam, datum]) =>
+    `<button type="button" class="chip" data-verplaats-naar="${datum}">${naam} <span class="zacht">${korteDatum(datum)}</span></button>`).join("");
+}
 
 const VERPLAATS_BERICHT = {
   taak: "Taak verplaatst via de app",
@@ -2680,6 +2694,12 @@ el("belofte-persoon").addEventListener("change", toonWieBelooft);
 el("belofte-formulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarBelofte();
+});
+el("verplaats-snel").addEventListener("click", (g) => {
+  const knop = g.target.closest("[data-verplaats-naar]");
+  if (!knop) return;
+  el("verplaats-datum").value = knop.dataset.verplaatsNaar;
+  el("verplaats-reden").focus();
 });
 el("verplaatsformulier").addEventListener("submit", (g) => {
   g.preventDefault();

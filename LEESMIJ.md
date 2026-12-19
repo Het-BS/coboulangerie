@@ -59,7 +59,8 @@ alleen code: de gegevens blijven in de kluis.
 
 - Verplaatsen, altijd met een opmerking: in het detailpaneel van een open
   taak, belofte of afspraak kies je een nieuwe datum en zeg je waarom. Zonder
-  opmerking wordt er niet verplaatst. `[due:: …]` krijgt de nieuwe datum (een
+  opmerking wordt er niet verplaatst. Boven het datumveld staan snelkeuzes,
+  gerekend vanaf vandaag: Morgen, Maandag, Over een week, Over twee weken. `[due:: …]` krijgt de nieuwe datum (een
   belofte zonder einddatum krijgt er een op het einde van haar tekst), en
   onderaan het blok komt een notitie:
   `      - Notitie JJJJ-MM-DD UU:MM, via de app: Verplaatst van vrijdag 18/12
