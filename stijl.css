@@ -528,3 +528,7 @@ div.nieuwformulier { display: flex; }
 .zoeklijst li.zoek-af, .zoeklijst li.zoek-weg { opacity: 0.75; }
 .zoeklijst li[data-item] { cursor: pointer; }
 .vergrootglas { display: block; }
+
+/* Afvinken en "In mijn agenda" naast elkaar bovenaan het detailpaneel. */
+.detail-knoppen { display: flex; gap: 8px; flex-wrap: wrap; }
+.detail-knoppen:not(:has(> :not([hidden]))) { display: none; }

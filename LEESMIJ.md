@@ -169,6 +169,16 @@ alleen code: de gegevens blijven in de kluis.
   `## Afspraken`, dan komt die vlak voor `## Waarnemingen`.
   Een belofte van de ander heeft `[door:: Voornaam]`; zonder dat veld is ze
   van jou. Beloftes met een einddatum staan ook in de kalender.
+- Afspraken naar Outlook of Apple Agenda: "In mijn agenda" in het
+  detailpaneel van een afspraak maakt een `.ics`-bestand; open het en je
+  agenda vraagt of het erbij mag. "Alle komende afspraken naar mijn agenda"
+  onder de kalender doet hetzelfde voor alles vanaf vandaag. Het uur komt uit
+  de tekst ("om 14u", "10u30", "14:30", "van 10 tot 12 uur"), in de tijdzone
+  van Brussel; zonder uur wordt het een afspraak voor de hele dag, zonder
+  einduur duurt ze een uur. Een afspraak houdt dezelfde UID zolang haar eerste
+  regel niet verandert, zodat ze opnieuw inlezen ze bijwerkt. Het gaat één
+  richting op en niet vanzelf: een agenda die zichzelf bijwerkt, zou een
+  openbaar adres met de afspraken nodig hebben, en de kluis is privé.
 - Een tabblad BNS met `paesmans/bns-werklijst.md`, per kopje open te klappen.
   Alleen lezen; *Afgerond* blijft weg. Een punt met `[due:: JJJJ-MM-DD]`
   staat ook in de kalender, in de kleur van BNS.

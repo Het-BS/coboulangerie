@@ -367,6 +367,39 @@ test("zoek: open, afgevinkt en weggehaald, zonder accenten", () => {
   gelijk(app("zoekFragment")("Eén café, nog een Café", "cafe"), "Eén <mark>café</mark>, nog een <mark>Café</mark>");
 });
 
+test("uurUitTekst: om 14u, 10u30, 14:30, van 10 tot 12 uur, geen uur", () => {
+  const u = (t) => JSON.stringify(app("uurUitTekst")(t));
+  gelijk(u("Om 14u overleg"), JSON.stringify({ van: [14, 0], tot: null }));
+  gelijk(u("om 10u30 bij BNS"), JSON.stringify({ van: [10, 30], tot: null }));
+  gelijk(u("Overleg 14:30 in Hasselt"), JSON.stringify({ van: [14, 30], tot: null }));
+  gelijk(u("van 10 tot 12 uur in Hasselt"), JSON.stringify({ van: [10, 0], tot: [12, 0] }));
+  gelijk(u("9u-11u30 training"), JSON.stringify({ van: [9, 0], tot: [11, 30] }));
+  gelijk(u("[[jan|Jan]] ter plaatse, voormiddag"), "null");
+  gelijk(u("Start op 1 maart, 2027"), "null");
+  gelijk(u("om 9 uur"), JSON.stringify({ van: [9, 0], tot: null }));
+  gelijk(u("14.30u vergadering"), JSON.stringify({ van: [14, 30], tot: null }));
+  gelijk(u("10:00-11:00 call"), JSON.stringify({ van: [10, 0], tot: [11, 0] }));
+  gelijk(u("Kosten 2026 en 21/12, 3 dagen"), "null");
+});
+
+test("maakIcs: met uur, hele dag, tekens en lange regels", () => {
+  const nu = new Date(Date.UTC(2026, 11, 19, 9, 0, 0));
+  const met = { pad: "agenda.md", eersteRegel: "- [ ] a", termijn: "2026-12-22", onderwerp: "Om 14u overleg; met Jan, in Hasselt",
+    tekst: "Om 14u overleg; met [[jan-peeters|Jan]], in Hasselt", herkomst: "2026-12-17, eigen zeggen" };
+  const zonder = { pad: "agenda.md", eersteRegel: "- [ ] b", termijn: "2026-12-31", onderwerp: "Levering",
+    tekst: "Levering " + "heel lang ".repeat(12), herkomst: "" };
+  const ics = app("maakIcs")([met, zonder], nu);
+  const r = ics.split("\r\n");
+  gelijk(r[0], "BEGIN:VCALENDAR");
+  gelijk(r.includes("DTSTART;TZID=Europe/Brussels:20261222T140000"), true, "begin");
+  gelijk(r.includes("DTEND;TZID=Europe/Brussels:20261222T150000"), true, "einde na een uur");
+  gelijk(r.includes("SUMMARY:Om 14u overleg\\; met Jan\\, in Hasselt"), true, "tekens");
+  gelijk(r.includes("DTSTART;VALUE=DATE:20261231") && r.includes("DTEND;VALUE=DATE:20270101"), true, "hele dag");
+  gelijk(r.every((l) => Buffer.byteLength(l) <= 75), true, "regels hoogstens 75 bytes");
+  gelijk(r.some((l) => l.startsWith(" ")), true, "lange regel gevouwen");
+  gelijk(ics.endsWith("END:VCALENDAR\r\n"), true);
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

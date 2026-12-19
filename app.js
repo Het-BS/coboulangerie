@@ -1513,6 +1513,8 @@ function openDetail(index) {
   el("detail-tekst").innerHTML = opmaak(i.tekst);
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
   el("afvinken").hidden = !AFVINK_BERICHT[i.bron] || i.af;
+  el("naar-agenda").hidden = i.bron !== "afspraak" || i.af || !i.termijn;
+  el("naar-agenda").dataset.item = String(index);
   el("afvinken").disabled = false;
   el("afvinken").dataset.item = String(index);
   const isTaak = i.bron === "taak" && !i.af;
@@ -1585,6 +1587,137 @@ function verbergSluier() {
 function sluitDetail() {
   el("detail").hidden = true;
   verbergSluier();
+}
+
+// --- naar Outlook en Apple Agenda ---------------------------------------------------------
+//
+// Een .ics-bestand: beide agenda's lezen het. Het uur komt uit de tekst van de
+// afspraak ("om 14u", "10u30", "14:30", "van 10 tot 12 uur"); zonder uur wordt
+// het een afspraak voor de hele dag. Zonder einduur duurt ze een uur.
+
+// Geeft { van: [uur, minuut], tot: [uur, minuut] | null } of null. Een tijd is
+// "14u", "14 uur", "10u30", "14:30" of "14.30u"; een los getal niet. Twee
+// tijden met "tot" of een streepje ertussen zijn een begin en een einde.
+function uurUitTekst(tekst) {
+  const t = kaal(tekst).toLowerCase();
+  const tijden = [];
+  for (const m of t.matchAll(/\b(\d{1,2})(?:([:.u])(\d{2}))?\s*(uur|u)?(?![\w:])/g)) {
+    const [, u, teken, min, achter] = m;
+    if (!achter && teken !== ":" && teken !== "u") continue;
+    const uur = Number(u);
+    const minuut = Number(min || 0);
+    if (uur > 23 || minuut > 59) continue;
+    tijden.push([uur, minuut]);
+  }
+  // Een begin zonder "u", zoals "van 10 tot 12 uur": het eerste getal telt mee.
+  const reeks = t.match(/\b(?:van\s+)?(\d{1,2})(?:[:.u](\d{2}))?\s*(?:u|uur)?\s*(?:tot|-|–)\s*(\d{1,2})(?:[:.u](\d{2}))?\s*(?:u|uur)\b/)
+    || t.match(/\b(\d{1,2})[:.u](\d{2})\s*(?:u|uur)?\s*(?:tot|-|–)\s*(\d{1,2})[:.u](\d{2})\b/)
+    || t.match(/\b(\d{1,2})(?:[:.u](\d{2}))?\s*(?:u|uur)\s*(?:tot|-|–)\s*(\d{1,2})(?:[:.u](\d{2}))?(?![\w:])/);
+  if (reeks) {
+    const van = [Number(reeks[1]), Number(reeks[2] || 0)];
+    const tot = [Number(reeks[3]), Number(reeks[4] || 0)];
+    const goed = ([u, m]) => u <= 23 && m <= 59;
+    if (goed(van) && goed(tot) && tot[0] * 60 + tot[1] > van[0] * 60 + van[1]) return { van, tot };
+  }
+  return tijden.length ? { van: tijden[0], tot: null } : null;
+}
+
+function icsTekst(tekst) {
+  return tekst.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+}
+
+// Regels langer dan 75 bytes lopen verder op een regel die met een spatie begint.
+function icsVouw(regel) {
+  const delen = [];
+  let huidig = "";
+  let bytes = 0;
+  for (const teken of regel) {
+    const lengte = new TextEncoder().encode(teken).length;
+    if (bytes + lengte > (delen.length ? 74 : 75)) { delen.push(huidig); huidig = ""; bytes = 0; }
+    huidig += teken;
+    bytes += lengte;
+  }
+  delen.push(huidig);
+  return delen.join("\r\n ");
+}
+
+// Een vaste UID per afspraak, uit het bestand en haar eerste regel, zodat
+// dezelfde afspraak twee keer inlezen ze bijwerkt in plaats van verdubbelt.
+function icsUid(i) {
+  let h = 5381;
+  for (const t of `${i.pad}\n${i.eersteRegel}`) h = ((h * 33) ^ t.codePointAt(0)) >>> 0;
+  return `${h.toString(36)}-${i.termijn}@cofour`;
+}
+
+const ICS_TIJDZONE = [
+  "BEGIN:VTIMEZONE", "TZID:Europe/Brussels",
+  "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST",
+  "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+  "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET",
+  "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+  "END:VTIMEZONE",
+];
+
+function icsGebeurtenis(i, gemaakt) {
+  const dag = i.termijn.replace(/-/g, "");
+  const uur = uurUitTekst(i.tekst);
+  const twee = (n) => String(n).padStart(2, "0");
+  const tijd = ([u, m]) => `${dag}T${twee(u)}${twee(m)}00`;
+  let wanneer;
+  if (uur) {
+    const tot = uur.tot || [uur.van[0] + 1, uur.van[1]];
+    const eind = tot[0] >= 24 ? "T235900" : null;
+    wanneer = [`DTSTART;TZID=Europe/Brussels:${tijd(uur.van)}`,
+      `DTEND;TZID=Europe/Brussels:${eind ? `${dag}${eind}` : tijd(tot)}`];
+  } else {
+    const volgende = vanISO(i.termijn);
+    volgende.setDate(volgende.getDate() + 1);
+    wanneer = [`DTSTART;VALUE=DATE:${dag}`, `DTEND;VALUE=DATE:${iso(volgende).replace(/-/g, "")}`];
+  }
+  const beschrijving = [kaal(i.tekst), i.herkomst ? `Herkomst: ${kaal(i.herkomst)}` : "", `Uit ${i.pad} (Cofour)`]
+    .filter(Boolean).join("\n");
+  return ["BEGIN:VEVENT", `UID:${icsUid(i)}`, `DTSTAMP:${gemaakt}`, ...wanneer,
+    `SUMMARY:${icsTekst(i.onderwerp)}`, `DESCRIPTION:${icsTekst(beschrijving)}`, "END:VEVENT"];
+}
+
+function maakIcs(afspraken, nu = new Date()) {
+  const gemaakt = nu.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const regels = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Cofour//NL", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    ...ICS_TIJDZONE, ...afspraken.filter((i) => i.termijn).flatMap((i) => icsGebeurtenis(i, gemaakt)), "END:VCALENDAR"];
+  return `${regels.map(icsVouw).join("\r\n")}\r\n`;
+}
+
+function bewaarIcs(naam, inhoud) {
+  const url = URL.createObjectURL(new Blob([inhoud], { type: "text/calendar;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = naam;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function bestandsnaam(tekst) {
+  return plat(kaal(tekst)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "afspraak";
+}
+
+function afspraakNaarAgenda(index) {
+  const i = stand.items[index];
+  if (!i || i.bron !== "afspraak" || !i.termijn) return;
+  bewaarIcs(`${i.termijn}-${bestandsnaam(i.onderwerp)}.ics`, maakIcs([i]));
+  const uur = uurUitTekst(i.tekst);
+  meld(uur ? `Agendabestand gemaakt, om ${uur.van[0]}:${String(uur.van[1]).padStart(2, "0")}. Open het om het in je agenda te zetten.`
+    : "Agendabestand gemaakt, voor de hele dag: er staat geen uur in de tekst. Open het om het in je agenda te zetten.");
+}
+
+function alleAfsprakenNaarAgenda() {
+  const komend = openAfspraken().filter((i) => i.termijn && i.termijn >= iso(vandaag()))
+    .sort((a, b) => a.termijn.localeCompare(b.termijn));
+  if (!komend.length) { meld("Er staan geen komende afspraken in agenda.md."); return; }
+  bewaarIcs(`afspraken-${iso(vandaag())}.ics`, maakIcs(komend));
+  meld(komend.length === 1 ? "Agendabestand met 1 afspraak gemaakt. Open het om ze in je agenda te zetten."
+    : `Agendabestand met ${komend.length} afspraken gemaakt. Open het om ze in je agenda te zetten.`);
 }
 
 // --- zoeken -----------------------------------------------------------------------------------
@@ -2945,6 +3078,8 @@ el("volgende").addEventListener("click", () => {
 });
 
 el("afvinken").addEventListener("click", () => afvinken(Number(el("afvinken").dataset.item)));
+el("naar-agenda").addEventListener("click", () => afspraakNaarAgenda(Number(el("naar-agenda").dataset.item)));
+el("alle-naar-agenda").addEventListener("click", alleAfsprakenNaarAgenda);
 el("notitieformulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarNotitie(Number(el("notitieknop").dataset.item));
