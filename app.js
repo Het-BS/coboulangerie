@@ -448,6 +448,26 @@ function voegBelofteToe(markdown, nieuw) {
   return regels.join("\n");
 }
 
+// Een nieuwe afspraak komt in agenda.md onder "## Wat eraan komt", na de
+// laatste afspraak die er staat, zodat de commentaren eronder onderaan blijven.
+function voegAfspraakToe(markdown, nieuw) {
+  const regels = markdown.split("\n");
+  const kop = regels.findIndex((r) => /^## Wat eraan komt\s*$/.test(r));
+  if (kop === -1) throw new Error("agenda.md heeft geen \"## Wat eraan komt\" meer. Er is niets weggeschreven.");
+  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  let laatste = -1;
+  for (let i = kop + 1; i < einde; i++) if (/^- \[/.test(regels[i])) laatste = i;
+  if (laatste === -1) {
+    regels.splice(kop + 1, 0, "", ...nieuw);
+    return regels.join("\n");
+  }
+  let na = laatste + 1;
+  while (na < einde && /^\s+\S/.test(regels[na])) na++;
+  regels.splice(na, 0, ...nieuw);
+  return regels.join("\n");
+}
+
 function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "") {
   const regels = markdown.split("\n");
   const kop = regels.findIndex((r) => /^## Open\s*$/.test(r));
@@ -1296,7 +1316,7 @@ function openDetail(index) {
 }
 
 function verbergSluier() {
-  if (["detail", "nieuw", "belofte", "gedachte"].every((id) => el(id).hidden)) el("sluier").hidden = true;
+  if (["detail", "nieuw", "belofte", "afspraak", "gedachte"].every((id) => el(id).hidden)) el("sluier").hidden = true;
 }
 
 function sluitDetail() {
@@ -1547,9 +1567,10 @@ function vulNamen() {
     personen.filter((q) => plat(q.voornaam) === plat(p.voornaam)).length === 1 ? p.voornaam : p.titel);
   el("namen").innerHTML = [...new Set(namen)].sort((a, b) => a.localeCompare(b))
     .map((n) => `<option value="${ontsnap(n)}"></option>`).join("");
-  el("belofte-persoon").innerHTML = `<option value="" disabled selected>Kies…</option>` +
-    [...stand.personen].sort(([, a], [, b]) => a.titel.localeCompare(b.titel))
-      .map(([bestand, p]) => `<option value="${ontsnap(bestand)}">${ontsnap(p.titel)}</option>`).join("");
+  const opties = [...stand.personen].sort(([, a], [, b]) => a.titel.localeCompare(b.titel))
+    .map(([bestand, p]) => `<option value="${ontsnap(bestand)}">${ontsnap(p.titel)}</option>`).join("");
+  el("belofte-persoon").innerHTML = `<option value="" disabled selected>Kies…</option>${opties}`;
+  el("afspraak-persoon").innerHTML = `<option value="">Niemand uit mensen/</option>${opties}`;
 }
 
 // --- een nieuwe belofte ---------------------------------------------------------------
@@ -1600,6 +1621,59 @@ async function bewaarBelofte() {
     meld(fout.message, true);
   } finally {
     el("belofte-knop").disabled = false;
+  }
+}
+
+// --- een nieuwe afspraak --------------------------------------------------------------
+
+function openAfspraak(dag = "") {
+  sluitDetail();
+  sluitNieuw();
+  sluitBelofte();
+  el("afspraak-formulier").reset();
+  el("afspraak-datum").min = iso(vandaag());
+  el("afspraak-datum").value = dag && dag >= iso(vandaag()) ? dag : "";
+  el("afspraak").hidden = false;
+  el("sluier").hidden = false;
+  el("afspraak-tekst").focus();
+}
+
+function sluitAfspraak() {
+  el("afspraak").hidden = true;
+  verbergSluier();
+}
+
+// De tekst letterlijk. Kies je een persoon die er nog niet als link in staat,
+// dan komt " met [[bestand|Voornaam]]" erachter, zodat de voorbereiding werkt.
+function afspraakTekst(tekst, bestand) {
+  const p = stand.personen.get(bestand);
+  if (!p || linktNaar(tekst, bestand)) return tekst;
+  return `${tekst.replace(/\s+$/, "")} met [[${bestand}|${p.voornaam}]]`;
+}
+
+async function bewaarAfspraak() {
+  const sleutel = leesSleutel();
+  const tekst = el("afspraak-tekst").value;
+  const datum = el("afspraak-datum").value;
+  const bestand = el("afspraak-persoon").value;
+  if (!sleutel || !tekst.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(datum)) return;
+  const regels = vinkjeRegels(afspraakTekst(tekst, bestand), iso(vandaag()), [`[due:: ${datum}]`]);
+  el("afspraak-knop").disabled = true;
+  meld("Bezig met bewaren…");
+  try {
+    const nieuw = await wijzigBestand("agenda.md", sleutel, "Afspraak toegevoegd via de app",
+      (inhoud) => voegAfspraakToe(inhoud, regels));
+    vervangAfspraken(nieuw);
+    sluitAfspraak();
+    stand.gekozenDag = datum;
+    const d = vanISO(datum);
+    stand.maand = new Date(d.getFullYear(), d.getMonth(), 1);
+    toon();
+    meld(`Afspraak op ${datumInZin(datum)} bewaard.`);
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("afspraak-knop").disabled = false;
   }
 }
 
@@ -2000,6 +2074,12 @@ el("snelformulier").addEventListener("submit", (g) => {
   bewaarSnel();
 });
 el("nieuwe-belofte").addEventListener("click", () => openBelofte());
+el("nieuwe-afspraak").addEventListener("click", () => openAfspraak(stand.gekozenDag));
+el("afspraak-sluiten").addEventListener("click", sluitAfspraak);
+el("afspraak-formulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarAfspraak();
+});
 el("belofte-sluiten").addEventListener("click", sluitBelofte);
 el("belofte-persoon").addEventListener("change", toonWieBelooft);
 el("belofte-formulier").addEventListener("submit", (g) => {
@@ -2033,6 +2113,7 @@ el("sluier").addEventListener("click", () => {
   sluitDetail();
   sluitNieuw();
   sluitBelofte();
+  sluitAfspraak();
   sluitGedachte();
 });
 document.addEventListener("keydown", (g) => {
@@ -2040,6 +2121,7 @@ document.addEventListener("keydown", (g) => {
   sluitDetail();
   sluitNieuw();
   sluitBelofte();
+  sluitAfspraak();
   sluitGedachte();
 });
 el("gedachte-open").addEventListener("click", openGedachte);

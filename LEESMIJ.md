@@ -83,6 +83,13 @@ alleen code: de gegevens blijven in de kluis.
   Een notitie bij een belofte kan ook in het detailpaneel, net als bij een
   taak: ze komt letterlijk als ingesprongen regel onder de belofte in de
   notitie van die persoon.
+- Een nieuwe afspraak toevoegen met "+ Afspraak" in de kalender, op de
+  gekozen dag: de tekst (met het uur als je het weet) en de datum zijn
+  verplicht. Ze komt letterlijk in `agenda.md`, na de laatste afspraak onder
+  `## Wat eraan komt`, met "— JJJJ-MM-DD, eigen zeggen, via de app" en
+  `[due:: …]`. Kies je bij "Met wie" een persoon die nog niet als link in de
+  tekst staat, dan komt " met [[bestand|Voornaam]]" achter de tekst, zodat de
+  voorbereiding werkt.
 - Een notitie bij een afspraak, ook vanuit het detailpaneel. Ze komt
   letterlijk als ingesprongen regel onder de afspraak in `agenda.md`.
 - Een nieuwe belofte toevoegen met "+ Belofte", of vanuit de voorbereiding op

@@ -493,3 +493,6 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
   .snel-namen .chip { min-height: 38px; padding: 0.35rem 0.9rem; }
   .knop-link { padding: 8px 0; }
 }
+/* De titel van de gekozen dag in de kalender, met de knop voor een afspraak. */
+.dagkop { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 0.6rem; }
+.dagkop h2 { margin: 0; }
