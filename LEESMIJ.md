@@ -164,6 +164,13 @@ alleen code: de gegevens blijven in de kluis.
   toetsenbord. Wat je typt blijft op het toestel bewaard tot het weggeschreven
   is.
 
+  Onder het veld staan de gedachten die nog niet verwerkt zijn, nieuwste
+  eerst, met "Bewerken". Bewerken kan alleen met een opmerking: het uur blijft,
+  de nieuwe tekst komt letterlijk in de plaats van de oude, en eronder komt
+  een commentaar op één regel:
+  `<!-- Bewerkt JJJJ-MM-DD UU:MM, eigen zeggen, via de app: <opmerking>. Was: <oude tekst> -->`.
+  Bij `verwerken` ziet Claude het, maar het gaat niet naar het dagboek.
+
 `dossiers/` en `paesmans/` hebben geen vinkjes; daar valt nog niets te lezen.
 
 - Op de gsm, en op een iPhone in het bijzonder: velden in 16px, zodat Safari

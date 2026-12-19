@@ -2363,6 +2363,127 @@ async function schrijfGedachte(sleutel, d, tekst) {
   throw new Error(`${GEDACHTEN} veranderde net. Probeer opnieuw.`);
 }
 
+// --- gedachten die nog niet verwerkt zijn ------------------------------------------------
+//
+// Elke gedachte staat onder "## JJJJ-MM-DD UU:MM". Een commentaar op één regel
+// eronder ("<!-- Bewerkt … -->") hoort bij haar geschiedenis, niet bij haar tekst:
+// `verwerken` toont het, maar het gaat niet naar het dagboek.
+
+const GEDACHTE_KOP = /^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*$/;
+const LOS_COMMENTAAR = /^<!--.*-->\s*$/;
+
+function leesGedachten(markdown) {
+  const regels = markdown.split(/\r?\n/);
+  const gedachten = [];
+  let huidige = null;
+  for (const regel of regels) {
+    const kop = regel.match(GEDACHTE_KOP);
+    if (kop) {
+      huidige = { moment: kop[1], regels: [], geschiedenis: [] };
+      gedachten.push(huidige);
+    } else if (/^#{1,2} /.test(regel)) {
+      huidige = null;
+    } else if (huidige) {
+      if (LOS_COMMENTAAR.test(regel)) huidige.geschiedenis.push(regel.trim());
+      else huidige.regels.push(regel);
+    }
+  }
+  return gedachten.map((g) => ({
+    moment: g.moment,
+    tekst: g.regels.join("\n").replace(/^\s*\n|\s+$/g, ""),
+    geschiedenis: g.geschiedenis,
+  }));
+}
+
+// Bewerkt de zoveelste gedachte (vanaf 0), alleen met een opmerking. Haar kop
+// blijft; de nieuwe tekst komt letterlijk in haar plaats, met daaronder de
+// eerdere commentaren en een nieuw: de opmerking en wat er stond.
+function bewerkGedachte(markdown, volgnummer, moment, nieuweTekst, opmerking, nu) {
+  const reden = opmerking.split(/\r?\n/).map((r) => r.trim()).filter(Boolean).join(" / ");
+  if (!reden) throw new Error("Zeg waarom de gedachte verandert. Er is niets weggeschreven.");
+  const schoon = nieuweTekst.replace(/\r\n?/g, "\n").replace(/^\s*\n|\s+$/g, "");
+  if (!schoon) throw new Error("Een gedachte heeft een tekst nodig. Er is niets weggeschreven.");
+  const regels = markdown.split("\n");
+  const koppen = regels.map((r, i) => (GEDACHTE_KOP.test(r) ? i : -1)).filter((i) => i !== -1);
+  const kop = koppen[volgnummer];
+  if (kop === undefined || regels[kop].match(GEDACHTE_KOP)[1] !== moment) {
+    throw new Error("Die gedachte staat niet meer zo in het bestand. Ze is misschien al verwerkt.");
+  }
+  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  const oud = leesGedachten(regels.slice(kop, einde).join("\n"))[0];
+  if (oud.tekst.replace(/\s+/g, " ").trim() === schoon.replace(/\s+/g, " ").trim()) {
+    throw new Error("Er is niets veranderd. Er is niets weggeschreven.");
+  }
+  const veilig = (t) => t.replace(/--+>/g, (m) => m.replace(/-/g, "‑"));
+  const was = oud.tekst.split("\n").map((r) => r.trim()).filter(Boolean).join(" / ");
+  const nieuw = ["", schoon, "", ...oud.geschiedenis,
+    `<!-- Bewerkt ${nu}, eigen zeggen, via de app: ${veilig(reden)}. Was: ${veilig(was)} -->`];
+  if (einde < regels.length) nieuw.push("");
+  regels.splice(kop + 1, einde - kop - 1, ...nieuw);
+  return regels.join("\n").replace(/\n*$/, "\n");
+}
+
+async function toonGedachten() {
+  const doel = el("gedachten-lijst");
+  const sleutel = leesSleutel();
+  if (!sleutel) return;
+  doel.innerHTML = `<li class="leeg">Bezig met lezen…</li>`;
+  try {
+    const tekst = await vraagGitHub(GEDACHTEN, sleutel).catch((fout) => {
+      if (/Geen toegang/.test(fout.message)) return "";
+      throw fout;
+    });
+    stand.gedachten = leesGedachten(tekst);
+    doel.innerHTML = stand.gedachten.map((g, k) => `<li data-gedachte="${k}">
+      <div class="soort">${ontsnap(g.moment)} · <button type="button" class="knop-link klein" data-gedachte-bewerk="${k}">Bewerken</button></div>
+      <div class="gedachte-tekst">${ontsnap(g.tekst).replace(/\n/g, "<br>")}</div>
+      ${g.geschiedenis.length ? `<div class="zacht klein">${g.geschiedenis.length === 1 ? "Eén keer" : `${g.geschiedenis.length} keer`} bewerkt</div>` : ""}
+    </li>`).reverse().join("") || `<li class="leeg">Alles is verwerkt.</li>`;
+  } catch (fout) {
+    doel.innerHTML = `<li class="leeg">${ontsnap(fout.message)}</li>`;
+  }
+}
+
+function toonGedachteBewerken(k) {
+  const li = el("gedachten-lijst").querySelector(`[data-gedachte="${k}"]`);
+  const g = (stand.gedachten || [])[k];
+  if (!li || !g || li.querySelector("form")) return;
+  const vak = document.createElement("form");
+  vak.className = "notitieformulier notitie-bewerk";
+  vak.dataset.gedachte = String(k);
+  vak.innerHTML = `<textarea rows="4" required aria-label="Gedachte bewerken" data-veld="tekst"></textarea>
+    <textarea rows="2" required aria-label="Waarom de gedachte verandert" placeholder="Waarom (verplicht)" data-veld="reden"></textarea>
+    <div class="knoppenrij"><button type="submit" class="knop">Bewaren</button>
+    <button type="button" class="knop-link" data-gedachte-annuleer>Annuleren</button></div>
+    <p class="zacht klein">Het uur blijft. Je opmerking en de oude tekst komen in een commentaar eronder; bij het verwerken zie je het, maar het gaat niet naar het dagboek.</p>`;
+  vak.querySelector("[data-veld=tekst]").value = g.tekst;
+  li.querySelector(".gedachte-tekst").hidden = true;
+  li.appendChild(vak);
+  vak.querySelector("[data-veld=tekst]").focus();
+}
+
+async function bewaarGedachteBewerking(vak) {
+  const k = Number(vak.dataset.gedachte);
+  const g = (stand.gedachten || [])[k];
+  const sleutel = leesSleutel();
+  const tekst = vak.querySelector("[data-veld=tekst]").value;
+  const reden = vak.querySelector("[data-veld=reden]").value;
+  if (!g || !sleutel || !tekst.trim() || !reden.trim()) return;
+  const knop = vak.querySelector("[type=submit]");
+  knop.disabled = true;
+  meld("Bezig met bewaren…");
+  try {
+    await wijzigBestand(GEDACHTEN, sleutel, "Gedachte bewerkt via de app", (inhoud) =>
+      bewerkGedachte(inhoud, k, g.moment, tekst, reden, nu()));
+    meld(`Gedachte van ${g.moment} bewerkt.`);
+    await toonGedachten();
+  } catch (fout) {
+    knop.disabled = false;
+    meld(fout.message, true);
+  }
+}
+
 const GEDACHTE_KLAD = "overzicht.gedachte";
 
 function openGedachte() {
@@ -2373,6 +2494,7 @@ function openGedachte() {
   el("gedachte").hidden = false;
   el("sluier").hidden = false;
   el("gedachte-tekst").focus();
+  toonGedachten();
 }
 
 function sluitGedachte() {
@@ -2576,6 +2698,19 @@ document.addEventListener("keydown", (g) => {
 });
 el("gedachte-open").addEventListener("click", openGedachte);
 el("gedachte-sluiten").addEventListener("click", sluitGedachte);
+el("gedachten-lijst").addEventListener("click", (g) => {
+  const bewerk = g.target.closest("[data-gedachte-bewerk]");
+  if (bewerk) { toonGedachteBewerken(Number(bewerk.dataset.gedachteBewerk)); return; }
+  if (g.target.closest("[data-gedachte-annuleer]")) {
+    const li = g.target.closest("li");
+    li.querySelector("form").remove();
+    li.querySelector(".gedachte-tekst").hidden = false;
+  }
+});
+el("gedachten-lijst").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarGedachteBewerking(g.target.closest("form"));
+});
 el("gedachte-formulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarGedachte();
