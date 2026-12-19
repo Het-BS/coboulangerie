@@ -55,8 +55,8 @@ function zoekItem(pad, regelnummer) {
 // Na het schrijven in een persoonsnotitie: haar beloftes opnieuw lezen.
 function vervangBeloftes(bestand, markdown) {
   stand.bronnen.set(`mensen/${bestand}.md`, markdown);
-  stand.items = [...stand.items.filter((i) => !(i.bron === "belofte" && i.bij === bestand)),
-    ...leesBeloftes(markdown, bestand, stand.mensen)];
+  stand.items = [...stand.items.filter((i) => !((i.bron === "belofte" || i.bron === "vraag") && i.bij === bestand)),
+    ...leesBeloftes(markdown, bestand, stand.mensen), ...leesVragen(markdown, bestand, stand.mensen)];
 }
 
 // Na het schrijven in agenda.md: de afspraken opnieuw lezen.
@@ -658,6 +658,7 @@ function vervangTaaktekst(regels, begin, tot, nieuweTekst) {
 // "## Afspraken" in mensen/) en boven de oudere commentaren. Met de opmerking
 // erbij, ook letterlijk. Uit taken.md neemt `sessie` het mee.
 const VERWIJDER_KOP = {
+  vraag: /^## Vragen\s*$/,
   taak: /^## Open\s*$/,
   afspraak: /^## Wat eraan komt\s*$/,
   belofte: /^## Afspraken\s*$/,
@@ -698,6 +699,45 @@ function verwijderVinkje(markdown, eersteRegel, regelnummer, moment, opmerking, 
   const voor = plek > 0 && regels[plek - 1].trim() !== "" ? [""] : [];
   regels.splice(plek, 0, ...voor, ...commentaar, "");
   return regels.join("\n");
+}
+
+// Een nieuwe vraag komt onderaan "## Vragen" in de notitie van die persoon,
+// na de laatste vraag. Is er nog geen "## Vragen", dan komt die vlak voor
+// "## Waarnemingen", of anders onderaan.
+function voegVraagToe(markdown, nieuw) {
+  const regels = markdown.split("\n");
+  const kop = regels.findIndex((r) => /^## Vragen\s*$/.test(r));
+  if (kop === -1) {
+    const plek = regels.findIndex((r) => /^## Waarnemingen\s*$/.test(r));
+    if (plek !== -1) {
+      regels.splice(plek, 0, "## Vragen", "", ...nieuw, "");
+      return regels.join("\n");
+    }
+    while (regels.length && regels[regels.length - 1].trim() === "") regels.pop();
+    regels.push("", "## Vragen", "", ...nieuw, "");
+    return regels.join("\n");
+  }
+  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  const na = naLaatsteVinkje(regels, kop, einde);
+  if (na !== -1) {
+    regels.splice(na, 0, ...nieuw);
+    return regels.join("\n");
+  }
+  while (einde > kop + 1 && regels[einde - 1].trim() === "") einde--;
+  const witNa = /^#/.test(regels[einde] || "") ? [""] : [];
+  regels.splice(einde, 0, "", ...nieuw, ...witNa);
+  return regels.join("\n");
+}
+
+// Een vraag beantwoorden: het antwoord als notitie (als er een is), dan
+// afgevinkt. In één keer, zodat het één wijziging is.
+function beantwoordVraag(markdown, eersteRegel, regelnummer, moment, antwoord, datum) {
+  let huidig = { tekst: markdown, eersteRegel, regelnummer };
+  if (antwoord.trim()) {
+    huidig = voegNotitieToe(huidig.tekst, eersteRegel, regelnummer, moment, `Antwoord: ${antwoord}`);
+  }
+  return vinkAf(huidig.tekst, huidig.eersteRegel, huidig.regelnummer, datum, [/\[due::/]);
 }
 
 function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "") {
@@ -918,21 +958,31 @@ function leesPersoon(markdown, bestand) {
 // Open afspraken in een persoonsnotitie: de vinkjes onder "## Afspraken".
 // Ze worden alleen gelezen; die notities werk je bij in Obsidian of met Claude.
 function leesBeloftes(markdown, bestand, mensen, ookAf = false) {
+  return leesPersoonSectie(markdown, bestand, mensen, ookAf, /^## Afspraken\s*$/, "belofte", "Beloftes");
+}
+
+// Vragen die je iemand wil stellen: de vinkjes onder "## Vragen" in de notitie
+// van die persoon. Beantwoord is afgevinkt, met het antwoord als notitie.
+function leesVragen(markdown, bestand, mensen, ookAf = false) {
+  return leesPersoonSectie(markdown, bestand, mensen, ookAf, /^## Vragen\s*$/, "vraag", "Vragen");
+}
+
+function leesPersoonSectie(markdown, bestand, mensen, ookAf, kopPatroon, bron, categorie) {
   const regels = markdown.split(/\r?\n/);
-  const begin = regels.findIndex((r) => /^## Afspraken\s*$/.test(r));
+  const begin = regels.findIndex((r) => kopPatroon.test(r));
   if (begin === -1) return [];
   let einde = regels.findIndex((r, i) => i > begin && /^#{1,2} /.test(r));
   if (einde === -1) einde = regels.length;
   const stuk = regels.slice(begin + 1, einde).join("\n");
   const naam = bestand.split("-")[0].replace(/^./, (l) => l.toUpperCase());
-  return leesLijst(stuk, "belofte", mensen)
+  return leesLijst(stuk, bron, mensen)
     .filter((i) => ookAf || !i.af)
     .map((i) => ({
       ...i,
       pad: `mensen/${bestand}.md`,
       bij: bestand,
       regelnummer: i.regelnummer + begin + 1,
-      categorie: "Beloftes",
+      categorie,
       personen: i.personen.includes(naam) || i.personen.some((p) => p.startsWith(naam)) ? i.personen : [naam, ...i.personen],
     }));
 }
@@ -1171,6 +1221,7 @@ function toonFilters() {
 }
 
 function soortBadge(i) {
+  if (i.bron === "vraag") return `<span class="badge">Vraag aan ${ontsnap(i.personen[0] || "")}</span>`;
   return i.bron === "afspraak" ? `<span class="badge">Afspraak</span>` : badge(i.categorie);
 }
 
@@ -1437,6 +1488,10 @@ function toonVoorbereiding(afspraak) {
     const open = openTaken().filter((i) => i.bij === bestand || i.bestanden.includes(bestand));
     const beloftes = open.filter((i) => i.bron === "belofte");
     const taken = open.filter((i) => i.bron === "taak");
+    const vragen = stand.items.filter((i) => i.bron === "vraag" && !i.af && i.bij === bestand);
+    const vragenHtml = vragen.map((i) => `<li data-item="${stand.items.indexOf(i)}"><div>${opmaak(i.tekst)}</div>` +
+      (i.notities.length ? `<div class="soort">${i.notities.length === 1 ? "één notitie" : `${i.notities.length} notities`}</div>` : "") + "</li>").join("")
+      || `<li class="leeg">Nog geen vragen.</li>`;
     const lijst = (items, leeg) => items.length
       ? items.sort((a, b) => (a.termijn || "9999").localeCompare(b.termijn || "9999")).map(itemRegel).join("")
       : `<li class="leeg">${leeg}</li>`;
@@ -1444,6 +1499,12 @@ function toonVoorbereiding(afspraak) {
       <h3>Voorbereiding · ${ontsnap(p ? p.titel : bestand)}</h3>
       <h4>Laatst gezien</h4>
       <ul class="notitielijst" data-gezien="${ontsnap(bestand)}"><li class="leeg">Bezig met zoeken…</li></ul>
+      <h4>Vragen</h4>
+      <ul class="notitielijst klikbaar">${vragenHtml}</ul>
+      <form class="wachtformulier vraagformulier" data-vraag-bij="${ontsnap(bestand)}">
+        <input autocomplete="off" required aria-label="Vraag aan ${ontsnap(p ? p.voornaam : bestand)}" placeholder="Vraag aan ${ontsnap(p ? p.voornaam : bestand)}…">
+        <button type="submit" class="knop">Toevoegen</button>
+      </form>
       <h4>Beloftes</h4>
       <ul class="notitielijst klikbaar">${lijst(beloftes, "Geen open beloftes.")}</ul>
       <h4>Taken</h4>
@@ -1555,6 +1616,12 @@ function openDetail(index) {
   el("naar-agenda").dataset.item = String(index);
   el("afvinken").disabled = false;
   el("afvinken").dataset.item = String(index);
+  // Een vraag beantwoord je met een eigen blok, met het antwoord erbij.
+  const isVraag = i.bron === "vraag" && !i.af;
+  if (isVraag) el("afvinken").hidden = true;
+  el("antwoordformulier").hidden = !isVraag;
+  el("antwoordveld").value = "";
+  el("antwoordformulier").dataset.item = String(index);
   const isTaak = i.bron === "taak" && !i.af;
   const verplaatsbaar = ["taak", "belofte", "afspraak"].includes(i.bron) && !i.af;
   el("verplaats-blok").hidden = !verplaatsbaar;
@@ -1570,7 +1637,8 @@ function openDetail(index) {
   const isBelofte = i.bron === "belofte" && !i.af;
   el("bewerk-blok").hidden = !BEWERK_BERICHT[i.bron] || i.af;
   el("bewerk-blok").open = false;
-  el("bewerk-titel").textContent = { taak: "Taak bewerken", belofte: "Belofte bewerken", afspraak: "Afspraak bewerken" }[i.bron] || "";
+  el("bewerk-titel").textContent = { taak: "Taak bewerken", belofte: "Belofte bewerken", afspraak: "Afspraak bewerken",
+    vraag: "Vraag bewerken" }[i.bron] || "";
   el("bewerk-tekst").value = i.tekst || "";
   el("bewerk-cat-blok").hidden = !isTaak;
   el("bewerk-categorie").value = CATEGORIEEN.includes(i.categorie) ? i.categorie : "";
@@ -1586,12 +1654,12 @@ function openDetail(index) {
   el("verwijder-uitleg").textContent = `De ${naam} gaat uit de lijst in ${i.pad}. Wat er stond komt er letterlijk ` +
     "in een commentaar onder, met je opmerking, zoals de kluis dat zelf doet." +
     (i.bron === "taak" ? " Bij sessie gaat het mee naar de sessienotitie." : "") +
-    " Is ze gedaan, vink ze dan liever af.";
+    (i.bron === "vraag" ? " Kreeg je een antwoord, beantwoord ze dan liever." : " Is ze gedaan, vink ze dan liever af.");
   el("verwijder-blok").open = false;
   el("verwijder-reden").value = "";
   el("verwijderformulier").dataset.item = String(index);
   // Notities bij een open taak, belofte of afspraak: tonen en toevoegen.
-  el("notities-blok").hidden = !verplaatsbaar;
+  el("notities-blok").hidden = !verplaatsbaar && !isVraag;
   el("wacht-blok").hidden = !isTaak;
   el("wacht-stand").textContent = i.wacht ? `Je wacht op ${i.wacht}.` : "Je wacht hier op niemand.";
   el("wachtveld").value = "";
@@ -1848,14 +1916,15 @@ function zoekIndex() {
   const index = [...sessieIndex(stand.sessies || [])];
   for (const [pad, md] of stand.bronnen) {
     const soort = SOORT_VAN_PAD(pad);
+    const bestand = pad.replace(/^mensen\//, "").replace(/\.md$/, "");
     const items = soort === "belofte"
-      ? leesBeloftes(md, pad.replace(/^mensen\//, "").replace(/\.md$/, ""), stand.mensen, true)
+      ? [...leesBeloftes(md, bestand, stand.mensen, true), ...leesVragen(md, bestand, stand.mensen, true)]
       : leesLijst(md, soort, stand.mensen);
     for (const i of items) {
       const open = stand.items.findIndex((j) => !j.af && j.pad === i.pad && j.regelnummer === i.regelnummer);
       const af = i.tekst.match(/✅ (\d{4}-\d{2}-\d{2})/);
       index.push({
-        soort,
+        soort: i.bron === "vraag" ? "vraag" : soort,
         staat: i.af ? "af" : "open",
         datum: i.af && af ? af[1] : i.termijn,
         titel: onderwerpVan(i.tekst.replace(/\s*✅ \d{4}-\d{2}-\d{2}/, "")),
@@ -1929,7 +1998,7 @@ function zoekFragment(tekst, vraag) {
   return `${van > 0 ? "…" : ""}${html}${tot < vlak.length ? "…" : ""}`;
 }
 
-const SOORT_NAAM_ZOEK = { taak: "Taak", belofte: "Belofte", afspraak: "Afspraak", notitie: "Notitie", bns: "BNS", sessie: "Sessie" };
+const SOORT_NAAM_ZOEK = { vraag: "Vraag", taak: "Taak", belofte: "Belofte", afspraak: "Afspraak", notitie: "Notitie", bns: "BNS", sessie: "Sessie" };
 
 function toonZoeken() {
   const vraag = stand.zoek;
@@ -2026,7 +2095,8 @@ async function laad() {
     // Eerst alle namen en aliassen, dan pas de links in de beloftes lezen.
     stand.personen = new Map(notities.map(([naam, t]) => [naam, leesPersoon(t || "", naam)]));
     vulNamen();
-    const beloftes = notities.filter(([, t]) => t).map(([naam, t]) => leesBeloftes(t, naam, mensen));
+    const beloftes = notities.filter(([, t]) => t)
+      .map(([naam, t]) => [...leesBeloftes(t, naam, mensen), ...leesVragen(t, naam, mensen)]);
     stand.werklijst = werklijst;
     stand.boom = null;
     stand.gezien = new Map();
@@ -2054,6 +2124,7 @@ async function laad() {
 let ongedaan = null; // { pad, eersteRegel, regelnummer, onderwerp } van de laatste afvinking
 
 const AFVINK_BERICHT = {
+  vraag: "Vraag beantwoord via de app",
   taak: "Taak afgevinkt via de app",
   belofte: "Belofte afgevinkt via de app",
   afspraak: "Afspraak afgevinkt via de app",
@@ -2118,6 +2189,7 @@ const WACHT_BEWERKINGEN = {
   taak: (inhoud, a) => voegTaakToe(inhoud, a.tekst, a.categorie, a.termijn, a.datum, a.wacht).tekst,
   belofte: (inhoud, a) => voegBelofteToe(inhoud, a.regels),
   afspraak: (inhoud, a) => voegAfspraakToe(inhoud, a.regels),
+  vraag: (inhoud, a) => voegVraagToe(inhoud, a.regels),
   notitie: (inhoud, a) => voegNotitieToe(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.tekst).tekst,
   verplaats: (inhoud, a) => verplaats(inhoud, a.eersteRegel, a.regelnummer, a.datum, a.moment, a.notitie).tekst,
 };
@@ -2266,6 +2338,7 @@ function nu() {
 }
 
 const NOTITIE_BERICHT = {
+  vraag: "Notitie bij een vraag via de app",
   taak: "Notitie bij een taak via de app",
   belofte: "Notitie bij een belofte via de app",
   afspraak: "Notitie bij een afspraak via de app",
@@ -2360,6 +2433,7 @@ async function bewaarVerplaatsing(index) {
 // --- een taak, belofte of afspraak bewerken ------------------------------------------------
 
 const BEWERK_BERICHT = {
+  vraag: ["Vraag bewerkt via de app", "Vraag bewerkt."],
   taak: ["Taak bewerkt via de app", "Taak bewerkt."],
   belofte: ["Belofte bewerkt via de app", "Belofte bewerkt."],
   afspraak: ["Afspraak bewerkt via de app", "Afspraak bewerkt."],
@@ -2408,7 +2482,7 @@ async function bewaarBewerking(index) {
 
 // --- een taak, afspraak of belofte verwijderen ------------------------------------------
 
-const SOORT_NAAM = { taak: "taak", afspraak: "afspraak", belofte: "belofte" };
+const SOORT_NAAM = { taak: "taak", afspraak: "afspraak", belofte: "belofte", vraag: "vraag" };
 
 async function bewaarVerwijdering(index) {
   const item = stand.items[index];
@@ -2436,6 +2510,7 @@ async function bewaarVerwijdering(index) {
 // --- een notitie bewerken -----------------------------------------------------------------
 
 const NOTITIE_BEWERKT_BERICHT = {
+  vraag: "Notitie bij een vraag bewerkt via de app",
   taak: "Notitie bij een taak bewerkt via de app",
   belofte: "Notitie bij een belofte bewerkt via de app",
   afspraak: "Notitie bij een afspraak bewerkt via de app",
@@ -2469,6 +2544,7 @@ function toonNotitieBewerken(k, weg = false) {
 }
 
 const NOTITIE_WEG_BERICHT = {
+  vraag: "Notitie bij een vraag verwijderd via de app",
   taak: "Notitie bij een taak verwijderd via de app",
   belofte: "Notitie bij een belofte verwijderd via de app",
   afspraak: "Notitie bij een afspraak verwijderd via de app",
@@ -2622,6 +2698,48 @@ async function bewaarBelofte() {
   });
   el("belofte-knop").disabled = false;
   if (gelukt) sluitBelofte();
+}
+
+// --- vragen aan iemand ----------------------------------------------------------------------
+
+async function schrijfVraag({ bestand, tekst }) {
+  const sleutel = leesSleutel();
+  const p = stand.personen.get(bestand);
+  if (!sleutel || !p || !tekst.trim()) return false;
+  const regels = vinkjeRegels(tekst, iso(vandaag()), []);
+  meld("Bezig met bewaren…");
+  try {
+    const nieuw = await schrijfOfWacht(sleutel, { soort: "vraag", pad: `mensen/${bestand}.md`,
+      bericht: "Vraag toegevoegd via de app", args: { regels }, beschrijving: `vraag aan ${p.voornaam}` });
+    if (nieuw === null) { meldWacht("de vraag"); return true; }
+    vervangBeloftes(bestand, nieuw);
+    meld(`Vraag aan ${p.voornaam} bewaard.`);
+    return true;
+  } catch (fout) {
+    meld(fout.message, true);
+    return false;
+  }
+}
+
+async function bewaarAntwoord(index) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  if (!item || item.bron !== "vraag" || item.af || !sleutel) return;
+  const antwoord = el("antwoordveld").value;
+  el("antwoordknop").disabled = true;
+  meld("Bezig met bewaren…");
+  try {
+    await wijzigMetTerug(item.pad, sleutel, AFVINK_BERICHT.vraag, (inhoud) =>
+      beantwoordVraag(inhoud, item.eersteRegel, item.regelnummer, nu(), antwoord, iso(vandaag())).tekst)
+      .then((nieuw) => vervangNa(item.pad, nieuw));
+    sluitDetail();
+    toon();
+    meldMetTerug(`Beantwoord: ${item.onderwerp}${/[.?!]$/.test(item.onderwerp) ? "" : "."}`);
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("antwoordknop").disabled = false;
+  }
 }
 
 // --- een nieuwe afspraak --------------------------------------------------------------
@@ -2829,10 +2947,17 @@ function leesSnel(regel) {
 // regel een belofte of een afspraak. @Naam is dan de persoon, niet op wie je
 // wacht; de datum op het einde is de einddatum of de dag van de afspraak.
 function leesSnelSoort(regel) {
-  const begin = regel.trim().match(/^(belofte\s+van|belofte|afspraak)(?:\s+|$)/i);
+  const begin = regel.trim().match(/^(belofte\s+van|belofte|afspraak|vraag(?:\s+aan)?)(?:\s+|$)/i);
   if (!begin) return { soort: "taak", ...leesSnel(regel) };
-  const t = leesSnel(regel.trim().slice(begin[0].length));
-  const soort = /^afspraak/i.test(begin[1]) ? "afspraak" : "belofte";
+  const rest = regel.trim().slice(begin[0].length);
+  const t = leesSnel(rest);
+  const soort = /^afspraak/i.test(begin[1]) ? "afspraak" : /^vraag/i.test(begin[1]) ? "vraag" : "belofte";
+  // Bij een vraag hoort een datum op het einde bij de vraag ("komt hij
+  // morgen?"), en een #woord ook: alleen @Naam gaat eruit.
+  if (soort === "vraag") {
+    return { soort, vanAnder: false, tekst: rest.split(/\s+/).filter((w) => w && !/^@[\p{L}]/u.test(w)).join(" "),
+      termijn: "", persoon: t.wacht, bestand: t.wacht ? naamNaarBestand(t.wacht) : null };
+  }
   const persoon = t.wacht;
   return {
     soort,
@@ -2855,7 +2980,11 @@ function toonSnelAnders(t) {
   const datum = t.termijn ? `${korteDatum(t.termijn)} (${relatief(t.termijn)})` : "";
   let kop;
   let nodig;
-  if (t.soort === "belofte") {
+  if (t.soort === "vraag") {
+    const wie = p ? `aan ${ontsnap(p.voornaam)}` : t.persoon ? `${ontsnap(t.persoon)}${ontsnap(uitlegNaam(t.persoon))}` : "<em>aan wie?</em>";
+    kop = `Vraag · ${wie}`;
+    nodig = !p ? "de persoon, met @Naam" : "";
+  } else if (t.soort === "belofte") {
     const wie = p ? (t.vanAnder ? `van ${p.voornaam}` : `van jou aan ${p.voornaam}`)
       : t.persoon ? `${ontsnap(t.persoon)}${ontsnap(uitlegNaam(t.persoon))}` : "<em>met wie?</em>";
     kop = `Belofte · ${wie} · ${datum || "<em>geen einddatum</em>"}`;
@@ -2938,6 +3067,10 @@ async function bewaarSnel() {
     if (!soort.bestand || !soort.tekst.trim()) { openBelofte(soort.bestand || "", soort); return; }
     el("snelknop").disabled = true;
     gelukt = await schrijfBelofte(soort);
+  } else if (soort.soort === "vraag") {
+    if (!soort.tekst.trim() || !soort.bestand) { toonSnel(); return; }
+    el("snelknop").disabled = true;
+    gelukt = await schrijfVraag({ bestand: soort.bestand, tekst: soort.tekst });
   } else if (soort.soort === "afspraak") {
     if (!soort.tekst.trim()) return;
     if (!soort.termijn) { openAfspraak("", soort); return; }
@@ -3187,6 +3320,7 @@ async function bewaarGedachteBewerking(vak) {
 const TERUGBLIK_SOORTEN = [
   ["ongedaan", "Ongedaan gemaakt", /^Ongedaan gemaakt via de app|ongedaan gemaakt$/],
   ["afgevinkt", "Afgevinkt", /afgevinkt via de app$/],
+  ["beantwoord", "Vragen beantwoord", /beantwoord via de app$/],
   ["toegevoegd", "Toegevoegd", /toegevoegd via de app$/],
   ["verplaatst", "Verplaatst", /verplaatst via de app$/],
   ["bewerkt", "Bewerkt", /bewerkt via de app$/],
@@ -3451,6 +3585,24 @@ el("volgende").addEventListener("click", () => {
 });
 
 el("afvinken").addEventListener("click", () => afvinken(Number(el("afvinken").dataset.item)));
+el("antwoordformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarAntwoord(Number(el("antwoordformulier").dataset.item));
+});
+el("voorbereiding").addEventListener("submit", async (g) => {
+  const vak = g.target.closest("[data-vraag-bij]");
+  if (!vak) return;
+  g.preventDefault();
+  const veld = vak.querySelector("input");
+  const afspraak = stand.items[Number(el("afvinken").dataset.item)];
+  vak.querySelector("button").disabled = true;
+  const gelukt = await schrijfVraag({ bestand: vak.dataset.vraagBij, tekst: veld.value });
+  vak.querySelector("button").disabled = false;
+  if (!gelukt) return;
+  veld.value = "";
+  // De afspraak opnieuw openen, zodat de nieuwe vraag in de voorbereiding staat.
+  if (afspraak) openDetail(stand.items.findIndex((i) => i.pad === afspraak.pad && i.eersteRegel === afspraak.eersteRegel));
+});
 el("nabellen").addEventListener("click", () => nabellen(Number(el("nabellen").dataset.item)));
 el("naar-agenda").addEventListener("click", () => afspraakNaarAgenda(Number(el("naar-agenda").dataset.item)));
 el("alle-naar-agenda").addEventListener("click", alleAfsprakenNaarAgenda);

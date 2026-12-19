@@ -472,6 +472,31 @@ test("zoek: ook in sessies, na de rest, nieuwste eerst", () => {
   stand.sessies = null;
 });
 
+test("vragen: toevoegen, lezen, beantwoorden", () => {
+  // Nog geen "## Vragen": vlak voor "## Waarnemingen".
+  let md = app("voegVraagToe")(PERSOON, ["- [ ] Staan de wachtwoorden in KeePass? — 2026-12-19, eigen zeggen, via de app"]);
+  gelijk(md.split("\n").slice(9, 13), ["## Vragen", "", "- [ ] Staan de wachtwoorden in KeePass? — 2026-12-19, eigen zeggen, via de app", ""]);
+  md = app("voegVraagToe")(md, ["- [ ] Tweede?"]);
+  const vragen = app("leesVragen")(md, "jan-peeters", new Set(["jan-peeters"]));
+  gelijk(vragen.map((v) => [v.bron, v.tekst, v.regelnummer]), [["vraag", "Staan de wachtwoorden in KeePass?", 12], ["vraag", "Tweede?", 13]]);
+  gelijk(app("leesBeloftes")(md, "jan-peeters", new Set()).length, 2, "beloftes blijven apart");
+  const r = app("beantwoordVraag")(md, vragen[0].eersteRegel, 12, "2026-12-19 10:00", "Ja, allebei", "2026-12-19");
+  gelijk(r.tekst.split("\n").slice(11, 14), [
+    "- [x] Staan de wachtwoorden in KeePass? — 2026-12-19, eigen zeggen, via de app ✅ 2026-12-19",
+    "      - Notitie 2026-12-19 10:00, via de app: Antwoord: Ja, allebei",
+    "- [ ] Tweede?"]);
+  gelijk(app("leesVragen")(r.tekst, "jan-peeters", new Set()).length, 1, "beantwoord valt weg");
+  // Zonder "## Waarnemingen": onderaan.
+  gelijk(app("voegVraagToe")("# X\n", ["- [ ] Vraag"]), "# X\n\n## Vragen\n\n- [ ] Vraag\n");
+});
+
+test("leesSnelSoort: vraag @Jan, de datum blijft in de vraag", () => {
+  app("stand").personen = new Map([["jan-peeters", { titel: "Jan Peeters", voornaam: "Jan", aliassen: [] }]]);
+  const t = app("leesSnelSoort")("vraag @Jan komt de levering morgen #bns");
+  gelijk([t.soort, t.tekst, t.bestand], ["vraag", "komt de levering morgen #bns", "jan-peeters"]);
+  gelijk(app("leesSnelSoort")("Vraag aan @Jan iets").tekst, "iets");
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

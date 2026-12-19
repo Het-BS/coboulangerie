@@ -214,8 +214,19 @@ alleen code: de gegevens blijven in de kluis.
   Alleen lezen; *Afgerond* blijft weg. Een punt met `[due:: JJJJ-MM-DD]`
   staat ook in de kalender, in de kleur van BNS.
 
+- Vragen aan iemand: de vinkjes onder `## Vragen` in de notitie van die
+  persoon in `mensen/`. Ze staan in de voorbereiding op een afspraak met die
+  persoon, met een veld "Vraag aan …" om er een toe te voegen. Ook snel
+  invoeren kan: `vraag @Jan staan de wachtwoorden in KeePass?`; daar blijft
+  alles behalve `@Jan` letterlijk staan, ook een datum op het einde. Een vraag
+  komt onderaan `## Vragen`, met "— JJJJ-MM-DD, eigen zeggen, via de app"; is
+  die sectie er nog niet, dan komt ze vlak voor `## Waarnemingen`. Tik op een
+  vraag om ze te beantwoorden: het antwoord (niet verplicht) komt letterlijk
+  als notitie "Antwoord: …" eronder, en de vraag wordt `- [x]` met
+  `✅ JJJJ-MM-DD`. Bewerken, verwijderen en notities werken zoals bij een
+  belofte; verplaatsen niet, want een vraag heeft geen datum.
 - Voorbereiding op een afspraak: tik in de kalender op een afspraak die naar
-  iemand in `mensen/` linkt. Je ziet de open beloftes bij die persoon (met
+  iemand in `mensen/` linkt. Je ziet de open vragen en beloftes bij die persoon (met
   "door …" als er `[door:: …]` bij staat), de open taken die naar hem of haar
   linken, en wanneer die persoon laatst voorkwam:
   - in een opname: het veld `met:` van de nieuwste 15 in `inbox/opnames/`,

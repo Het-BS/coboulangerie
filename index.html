@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-20i">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-20k">
 </head>
 <body>
   <header class="balk">
@@ -142,6 +142,11 @@
       <button type="button" class="knop knop-tweede" id="naar-agenda" hidden>In mijn agenda</button>
       <button type="button" class="knop knop-tweede" id="nabellen" hidden>Nabellen</button>
     </div>
+    <form id="antwoordformulier" class="notitieformulier antwoordformulier" hidden>
+      <label for="antwoordveld" class="zacht">Antwoord (niet verplicht)</label>
+      <textarea id="antwoordveld" rows="2" placeholder="Wat je te horen kreeg. Komt letterlijk als notitie onder de vraag."></textarea>
+      <button type="submit" class="knop" id="antwoordknop">✓ Beantwoord</button>
+    </form>
     <dl class="velden">
       <dt>Einddatum</dt><dd id="detail-datum"></dd>
       <dt>Persoon</dt><dd id="detail-persoon"></dd>
@@ -162,6 +167,7 @@
         <button type="button" class="knop-link" id="wacht-weg" hidden>Wacht niet meer</button>
       </form>
     </div>
+    <div id="voorbereiding" hidden></div>
     <div id="verplaats-blok" hidden>
       <h3 id="verplaats-titel">Verplaatsen</h3>
       <form id="verplaatsformulier" class="nieuwformulier">
@@ -213,7 +219,6 @@
         <button type="submit" class="knop knop-gevaar" id="verwijderknop">Verwijderen</button>
       </form>
     </details>
-    <div id="voorbereiding" hidden></div>
     <div id="notities-blok">
       <h3>Notities</h3>
       <ul class="notitielijst" id="notitielijst"></ul>
@@ -317,6 +322,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-20i"></script>
+  <script src="app.js?v=2026-12-20k"></script>
 </body>
 </html>
