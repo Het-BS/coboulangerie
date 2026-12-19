@@ -542,6 +542,10 @@ div.nieuwformulier { display: flex; }
 .vervalformulier { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 0 0 10px; font-size: 0.9rem; }
 .reposformulier { display: grid; gap: 6px; max-width: 28rem; margin: 0 0 10px; font-size: 0.9rem; }
 .reposformulier input, .reposformulier textarea { font-size: 16px; font-family: inherit; }
+.reposformulier textarea {
+  padding: 0.4rem 0.6rem; border: 1px solid var(--lijn); border-radius: 6px;
+  background: var(--vlak); color: var(--tekst); resize: vertical;
+}
 .reposformulier div { display: flex; gap: 8px; align-items: center; }
 
 /* De functies in het detailpaneel, elk dichtgeklapt: titel links, een korte
