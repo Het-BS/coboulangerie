@@ -90,6 +90,10 @@ alleen code: de gegevens blijven in de kluis.
   `[due:: …]`. Kies je bij "Met wie" een persoon die nog niet als link in de
   tekst staat, dan komt " met [[bestand|Voornaam]]" achter de tekst, zodat de
   voorbereiding werkt.
+- Een afspraak afvinken in het detailpaneel, als ze gedaan is of niet
+  doorgaat: `- [ ]` wordt `- [x]`, met `✅ JJJJ-MM-DD` vlak voor `[due:: …]`.
+  Ze verdwijnt uit de kalender en blijft in `agenda.md` staan tot Claude ze
+  bij `nalopen` weghaalt. "Ongedaan maken" draait het terug.
 - Een notitie bij een afspraak, ook vanuit het detailpaneel. Ze komt
   letterlijk als ingesprongen regel onder de afspraak in `agenda.md`.
 - Een nieuwe belofte toevoegen met "+ Belofte", of vanuit de voorbereiding op

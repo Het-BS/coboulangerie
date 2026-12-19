@@ -1284,7 +1284,7 @@ function openDetail(index) {
     (i.bron === "bns" ? " — alleen lezen, bijwerken in Obsidian" : "");
   el("detail-tekst").innerHTML = opmaak(i.tekst);
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
-  el("afvinken").hidden = (i.bron !== "taak" && i.bron !== "belofte") || i.af;
+  el("afvinken").hidden = !AFVINK_BERICHT[i.bron] || i.af;
   el("afvinken").disabled = false;
   el("afvinken").dataset.item = String(index);
   const isTaak = i.bron === "taak" && !i.af;
@@ -1414,18 +1414,25 @@ async function laad() {
 
 let ongedaan = null; // { pad, eersteRegel, regelnummer, onderwerp } van de laatste afvinking
 
+const AFVINK_BERICHT = {
+  taak: "Taak afgevinkt via de app",
+  belofte: "Belofte afgevinkt via de app",
+  afspraak: "Afspraak afgevinkt via de app",
+};
+
 async function afvinken(index) {
   const item = stand.items[index];
   const sleutel = leesSleutel();
-  if (!item || item.af || !sleutel || (item.bron !== "taak" && item.bron !== "belofte")) return;
-  const belofte = item.bron === "belofte";
+  if (!item || item.af || !sleutel || !AFVINK_BERICHT[item.bron]) return;
+  // Een belofte of afspraak heeft geen [cat:: ]: het ✅ komt vlak voor [due:: ].
+  const zonderCategorie = item.bron !== "taak";
   el("afvinken").disabled = true;
   meld("Bezig met afvinken…");
   try {
     let resultaat;
-    const bericht = belofte ? "Belofte afgevinkt via de app" : "Taak afgevinkt via de app";
+    const bericht = AFVINK_BERICHT[item.bron];
     const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (tekst) => {
-      resultaat = vinkAf(tekst, item.eersteRegel, item.regelnummer, iso(vandaag()), belofte ? [/\[due::/] : undefined);
+      resultaat = vinkAf(tekst, item.eersteRegel, item.regelnummer, iso(vandaag()), zonderCategorie ? [/\[due::/] : undefined);
       return resultaat.tekst;
     });
     vervangNa(item.pad, nieuw);
