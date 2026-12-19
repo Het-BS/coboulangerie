@@ -709,6 +709,31 @@ testWacht("vervaldatum: uit de kop van GitHub, zelf ingevuld, en weg met de sleu
   }
 });
 
+test("BEWERKINGEN: na de wachtrij (als JSON bewaard) hetzelfde als meteen", () => {
+  const W = app("WACHT_BEWERKINGEN");
+  const B = app("BEWERKINGEN");
+  const blok = { eersteRegel: LEVERANCIER, regelnummer: 5 };
+  const gevallen = {
+    bewerk: { ...blok, tekst: "Leverancier mailen.", categorie: "", moment: "2026-12-19 10:00", notitie: "Bewerkt: liever mail", door: undefined, elke: undefined },
+    verwijder: { ...blok, moment: "2026-12-19 10:00", opmerking: "Niet meer nodig", bron: "taak" },
+    notitieWeg: { ...blok, notitie: 0, opmerking: "Dubbel", moment: "2026-12-19 10:00" },
+    notitieBewerk: { ...blok, notitie: 1, tekst: "Teruggebeld", moment: "2026-12-19 10:00" },
+    wachtOp: { ...blok, naam: "Jan" },
+    koppel: { eersteRegel: PRINTER, regelnummer: 12, naam: "Printer", bestand: "printer-x" },
+  };
+  for (const [soort, args] of Object.entries(gevallen)) {
+    const meteen = B[soort](TAKEN, args).tekst;
+    const later = W[soort](TAKEN, JSON.parse(JSON.stringify(args)));
+    gelijk(later, meteen, soort);
+    gelijk(meteen !== TAKEN, true, `${soort} verandert iets`);
+  }
+  gelijk(B.verwijder(TAKEN, gevallen.verwijder).tekst.includes("weggehaald, eigen zeggen, via de app: Niet meer nodig"), true);
+  const vraag = "- [ ] Komt de levering vrijdag? — 2026-12-19, eigen zeggen, via de app";
+  const md = regels("# Jan", "", "## Vragen", "", vraag, "");
+  const a = { eersteRegel: vraag, regelnummer: 5, moment: "2026-12-19 10:00", antwoord: "Ja", datum: "2026-12-19" };
+  gelijk(W.beantwoord(md, JSON.parse(JSON.stringify(a))), app("beantwoordVraag")(md, vraag, 5, a.moment, "Ja", a.datum).tekst);
+});
+
 // --- de kopie om zonder bereik te openen ---------------------------------------------------
 
 test("bewaarKopie en leesKopie: wat gelezen werd, met het moment; vergeetSleutel wist het", () => {

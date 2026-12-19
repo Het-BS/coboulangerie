@@ -25,9 +25,11 @@ alleen code: de gegevens blijven in de kluis.
   wacht de pagina hoogstens vier seconden op het net. Bij een geweigerde
   sleutel toont ze de kopie niet. "Sleutel vergeten op dit toestel" wist ook
   de kopie.
-- Zonder bereik: een nieuwe taak, belofte of afspraak (ook via snel
-  invoeren), een notitie, een verplaatsing en afvinken worden op het toestel
-  bewaard als er geen verbinding is. Bovenaan staat wat wacht. In de lijsten,
+- Zonder bereik: een nieuwe taak, belofte, afspraak of vraag (ook via snel
+  invoeren), een notitie, een verplaatsing, afvinken, bewerken, verwijderen,
+  een notitie bewerken of verwijderen, wachten op een ander, koppelen aan een
+  naam en een vraag beantwoorden worden op het toestel bewaard als er geen
+  verbinding is. Bovenaan staat wat wacht. In de lijsten,
   de kalender en het detailpaneel staat het er meteen bij, met het label
   "wacht op bereik"; wat afgevinkt is, verdwijnt meteen. Ook als je de app
   zonder bereik opnieuw opent, liggen de wachtende wijzigingen op de bewaarde
@@ -38,7 +40,10 @@ alleen code: de gegevens blijven in de kluis.
   in de volgorde waarin je ze intikte, telkens op een vers gelezen versie van
   het bestand en met het tijdstip van toen. Lukt er een niet, bijvoorbeeld
   omdat de taak intussen weg is, dan blijft ze staan met de reden, en kun je
-  ze weggooien. Bewerken en verwijderen vragen nog altijd bereik.
+  ze weggooien. Wat nog altijd bereik vraagt: "Ongedaan maken", gedachten
+  (vastleggen bewaart ze wel als klad op het toestel), een notitie voor iemand
+  nieuw, twijfels oplossen, en wat de app pas leest als je erom vraagt
+  (zoeken in `sessies/`, de terugblik, de voorbereiding uit het dagboek).
 - Zoeken met "Zoeken" (het vergrootglas op de gsm) bovenaan: één veld over
   taken, afspraken, beloftes in `mensen/`, hun notities en de werklijst van
   BNS. Afgevinkte en weggehaalde dingen tellen mee: een `- [x]` die er nog

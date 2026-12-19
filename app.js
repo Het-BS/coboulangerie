@@ -2455,7 +2455,7 @@ async function laad() {
     stand.uitKopie = true;
     const waarom = fout.netwerk ? "Geen bereik." : fout.message;
     meld(`${waarom} Dit is wat ${wanneerGelezen(kopie.moment)} gelezen werd. ` +
-      "Wat je nu toevoegt, verplaatst of afvinkt, wacht op het toestel; bewerken en verwijderen kan pas met bereik.", true);
+      "Wat je nu verandert, wacht op het toestel tot er bereik is.", true);
     toon();
     toonWachtrij();
     return;
@@ -2627,6 +2627,46 @@ const WACHT_BEWERKINGEN = {
   afvinken: (inhoud, a) => vinkAf(inhoud, a.eersteRegel, a.regelnummer, a.datum, a.zonderCategorie ? [/\[due::/] : undefined).tekst,
   herhalen: (inhoud, a) => vinkAfEnHerhaal(inhoud, a.item, a.datum).tekst,
 };
+
+// Wijzigingen aan een bestaand blok, met bereik en zonder: elk geeft
+// { tekst, regelnummer? }. Alles wat ze nodig hebben, zit in de args, ook het
+// moment, zodat het later wegschrijven hetzelfde schrijft als nu.
+const BEWERKINGEN = {
+  bewerk: (inhoud, a) => bewerkTaak(inhoud, a.eersteRegel, a.regelnummer, a.tekst, a.categorie, a.moment, a.notitie, a.door, a.elke),
+  verwijder: (inhoud, a) => ({ tekst: verwijderVinkje(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.opmerking, VERWIJDER_KOP[a.bron]) }),
+  notitieWeg: (inhoud, a) => verwijderNotitie(inhoud, a.eersteRegel, a.regelnummer, a.notitie, a.opmerking, a.moment),
+  notitieBewerk: (inhoud, a) => bewerkNotitie(inhoud, a.eersteRegel, a.regelnummer, a.notitie, a.tekst, a.moment),
+  wachtOp: (inhoud, a) => zetWacht(inhoud, a.eersteRegel, a.regelnummer, a.naam),
+  koppel: (inhoud, a) => koppelInBlok(inhoud, a.eersteRegel, a.regelnummer, a.naam, a.bestand),
+  beantwoord: (inhoud, a) => beantwoordVraag(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.antwoord, a.datum),
+};
+for (const [soort, doe] of Object.entries(BEWERKINGEN)) WACHT_BEWERKINGEN[soort] = (inhoud, a) => doe(inhoud, a).tekst;
+
+// Met bereik: schrijven, met "Ongedaan maken". Zonder bereik: in de wachtrij,
+// en meteen zo in de lijsten. Geeft wat de bewerking gaf (met het nieuwe
+// regelnummer), of null als het wacht.
+async function wijzigOfWacht(item, soort, args, bericht, beschrijving) {
+  let resultaat;
+  try {
+    const nieuw = await wijzigMetTerug(item.pad, leesSleutel(), bericht, (inhoud) => {
+      resultaat = BEWERKINGEN[soort](inhoud, args);
+      return resultaat.tekst;
+    });
+    vervangNa(item.pad, nieuw);
+    return resultaat;
+  } catch (fout) {
+    if (!fout.netwerk) throw fout;
+    zetInWachtrij({ soort, pad: item.pad, bericht, args, beschrijving });
+    return null;
+  }
+}
+
+// Na een wijziging die wacht: het detailpaneel opnieuw, zoals het nu getoond wordt.
+function heropenNaWacht(item, wat) {
+  const index = zoekItem(item.pad, item.regelnummer);
+  if (index !== -1) openDetail(index); else sluitDetail();
+  meldWacht(wat);
+}
 
 function leesWachtrij() {
   try { return JSON.parse(localStorage.getItem(WACHTRIJ_OPSLAG) || "[]"); } catch { return []; }
@@ -3086,14 +3126,12 @@ async function bewaarBewerking(index) {
   el("bewerkknop").disabled = true;
   meld("Bezig met bewaren…");
   try {
-    let resultaat;
     const [bericht, klaar] = BEWERK_BERICHT[item.bron];
-    const nieuw = await wijzigMetTerug(item.pad, sleutel, bericht, (inhoud) => {
-      resultaat = bewerkTaak(inhoud, item.eersteRegel, item.regelnummer, tekstAnders ? tekst : null,
-        catAnders ? categorie : "", nu(), notitie, doorAnders ? doorNu : undefined, elkeAnders ? elkeNu : undefined);
-      return resultaat.tekst;
-    });
-    vervangNa(item.pad, nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, tekst: tekstAnders ? tekst : null,
+      categorie: catAnders ? categorie : "", moment: nu(), notitie, door: doorAnders ? doorNu : undefined,
+      elke: elkeAnders ? elkeNu : undefined };
+    const resultaat = await wijzigOfWacht(item, "bewerk", args, bericht, `"${item.onderwerp}" bewerken`);
+    if (!resultaat) { heropenNaWacht(item, "de bewerking"); return; }
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
     meldMetTerug(klaar);
@@ -3118,10 +3156,10 @@ async function bewaarVerwijdering(index) {
   try {
     const naam = SOORT_NAAM[item.bron];
     const bericht = `${naam[0].toUpperCase()}${naam.slice(1)} verwijderd via de app`;
-    const nieuw = await wijzigMetTerug(item.pad, sleutel, bericht, (inhoud) =>
-      verwijderVinkje(inhoud, item.eersteRegel, item.regelnummer, nu(), opmerking, VERWIJDER_KOP[item.bron]));
-    vervangNa(item.pad, nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, moment: nu(), opmerking, bron: item.bron };
+    const resultaat = await wijzigOfWacht(item, "verwijder", args, bericht, `"${item.onderwerp}" verwijderen`);
     sluitDetail();
+    if (!resultaat) { el("verwijder-reden").value = ""; meldWacht("het verwijderen"); return; }
     toon();
     meldMetTerug(`Verwijderd: ${item.onderwerp}. Ze staat nog als commentaar in ${item.pad}.`);
   } catch (fout) {
@@ -3181,12 +3219,10 @@ async function bewaarNotitieWeg(k, opmerking, knop) {
   knop.disabled = true;
   meld("Bezig met verwijderen…");
   try {
-    let resultaat;
-    const nieuw = await wijzigMetTerug(item.pad, sleutel, NOTITIE_WEG_BERICHT[item.bron], (inhoud) => {
-      resultaat = verwijderNotitie(inhoud, item.eersteRegel, item.regelnummer, k, opmerking, nu());
-      return resultaat.tekst;
-    });
-    vervangNa(item.pad, nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, notitie: k, opmerking, moment: nu() };
+    const resultaat = await wijzigOfWacht(item, "notitieWeg", args, NOTITIE_WEG_BERICHT[item.bron],
+      `notitie bij "${item.onderwerp}" verwijderen`);
+    if (!resultaat) { heropenNaWacht(item, "het verwijderen van de notitie"); return; }
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
     meldMetTerug("Notitie verwijderd. Ze staat nog als commentaar in het bestand.");
@@ -3204,12 +3240,10 @@ async function bewaarNotitieBewerking(k, nieuweTekst, knop) {
   knop.disabled = true;
   meld("Bezig met bewaren…");
   try {
-    let resultaat;
-    const nieuw = await wijzigMetTerug(item.pad, sleutel, NOTITIE_BEWERKT_BERICHT[item.bron], (inhoud) => {
-      resultaat = bewerkNotitie(inhoud, item.eersteRegel, item.regelnummer, k, nieuweTekst, nu());
-      return resultaat.tekst;
-    });
-    vervangNa(item.pad, nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, notitie: k, tekst: nieuweTekst, moment: nu() };
+    const resultaat = await wijzigOfWacht(item, "notitieBewerk", args, NOTITIE_BEWERKT_BERICHT[item.bron],
+      `notitie bij "${item.onderwerp}" bewerken`);
+    if (!resultaat) { heropenNaWacht(item, "de bewerkte notitie"); return; }
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
     meldMetTerug("Notitie bewerkt.");
@@ -3230,13 +3264,11 @@ async function bewaarWacht(index, naam) {
   el("wachtknop").disabled = el("wacht-weg").disabled = true;
   meld(nieuweNaam ? "Bezig met bewaren…" : "Bezig met weghalen…");
   try {
-    let resultaat;
     const bericht = nieuweNaam ? "Taak wacht op een ander, via de app" : "Taak wacht niet meer, via de app";
-    const nieuw = await wijzigBestand("taken.md", sleutel, bericht, (inhoud) => {
-      resultaat = zetWacht(inhoud, item.eersteRegel, item.regelnummer, nieuweNaam);
-      return resultaat.tekst;
-    });
-    vervangTaken(nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, naam: nieuweNaam };
+    const resultaat = await wijzigOfWacht(item, "wachtOp", args, bericht,
+      nieuweNaam ? `"${item.onderwerp}" wacht op ${nieuweNaam}` : `"${item.onderwerp}" wacht niet meer`);
+    if (!resultaat) { heropenNaWacht(item, nieuweNaam ? `dat je op ${nieuweNaam} wacht` : "dat je niet meer wacht"); return; }
     toon();
     openDetail(zoekTaak(resultaat.regelnummer));
     meld(nieuweNaam ? `Je wacht op ${nieuweNaam}.` : "Je wacht hier niet meer op iemand.");
@@ -3337,13 +3369,11 @@ async function bewaarKoppeling(index, naam, bestand) {
   if (!item || item.af || !sleutel) return;
   meld("Bezig met koppelen…");
   try {
-    let resultaat;
     const soort = item.bron === "taak" ? "Taak" : "Afspraak";
-    const nieuw = await wijzigMetTerug(item.pad, sleutel, `${soort} gekoppeld aan ${naam} via de app`, (inhoud) => {
-      resultaat = koppelInBlok(inhoud, item.eersteRegel, item.regelnummer, naam, bestand);
-      return resultaat.tekst;
-    });
-    vervangNa(item.pad, nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, naam, bestand };
+    const resultaat = await wijzigOfWacht(item, "koppel", args, `${soort} gekoppeld aan ${naam} via de app`,
+      `"${item.onderwerp}" koppelen aan ${naam}`);
+    if (!resultaat) { heropenNaWacht(item, `de koppeling aan ${naam}`); return; }
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
     meldMetTerug(`Gekoppeld aan ${naam}.`);
@@ -3472,10 +3502,11 @@ async function bewaarAntwoord(index) {
   el("antwoordknop").disabled = true;
   meld("Bezig met bewaren…");
   try {
-    await wijzigMetTerug(item.pad, sleutel, AFVINK_BERICHT.vraag, (inhoud) =>
-      beantwoordVraag(inhoud, item.eersteRegel, item.regelnummer, nu(), antwoord, iso(vandaag())).tekst)
-      .then((nieuw) => vervangNa(item.pad, nieuw));
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, moment: nu(), antwoord, datum: iso(vandaag()) };
+    const resultaat = await wijzigOfWacht(item, "beantwoord", args, AFVINK_BERICHT.vraag, `"${item.onderwerp}" beantwoorden`);
     sluitDetail();
+    el("antwoordveld").value = "";
+    if (!resultaat) { meldWacht("het antwoord"); return; }
     toon();
     meldMetTerug(`Beantwoord: ${item.onderwerp}${/[.?!]$/.test(item.onderwerp) ? "" : "."}`);
   } catch (fout) {
