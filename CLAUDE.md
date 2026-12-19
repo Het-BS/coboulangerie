@@ -13,7 +13,8 @@ en gelden hier ook, vooral deze:
   na bij `verwerken` en zet ze pas dan in de dagnotitie.
 - **Geen gegevens uit de kluis in deze repo.** Ze is openbaar.
 - **Geen bibliotheken en geen bouwstap.** Drie bestanden die zo draaien,
-  plus het icoon (`icoon.svg` en twee PNG's daaruit). Daarnaast `testen.js`,
+  plus `sw.js` (de service worker, zodat de app zonder bereik opent) en het
+  icoon (`icoon.svg` en twee PNG's daaruit). Daarnaast `testen.js`,
   dat niet in de app zit: draai `node testen.js` na elke wijziging aan wat de
   app schrijft, en voeg een test toe voor wat er nieuw bij komt. De
   voorbeelden erin zijn verzonnen, nooit uit de kluis.
@@ -33,4 +34,6 @@ in.
 GitHub Pages laat de bestanden tot 10 minuten in de browser bewaren. Zet bij
 elke wijziging aan `app.js` of `stijl.css` het `?v=`-achtervoegsel in
 `index.html` op een nieuwe waarde, anders draait een oude `app.js` onder een
-nieuwe `index.html`.
+nieuwe `index.html`. Ook de service worker bewaart `app.js` en `stijl.css`
+op dat adres met `?v=`: zonder nieuwe waarde blijft de oude op het toestel.
+`sw.js` raakt nooit `api.github.com`; de kopie van de kluis bewaart `app.js`.

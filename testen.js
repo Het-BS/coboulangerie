@@ -39,6 +39,7 @@ const context = vm.createContext({
   document: nep(),
   window: nep(),
   location: { hash: "" },
+  navigator: { onLine: true },
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   CSS: { escape: (t) => t },
   fetch: () => Promise.reject(new Error("Geen netwerk in de tests.")),
@@ -619,6 +620,41 @@ test("isVoorbij: gisteren, vandaag na het uur, niet te lang geleden", () => {
     [true, false, false, false]);
   gelijk([v(a("2026-12-19", "Om 14u overleg"), om(14, 30)), v(a("2026-12-19", "Om 14u overleg"), om(15)),
     v(a("2026-12-19", "van 9 tot 11 uur"), om(11)), v(a("2026-12-19", "voormiddag"), om(23))], [false, true, true, false]);
+});
+
+// --- de kopie om zonder bereik te openen ---------------------------------------------------
+
+test("bewaarKopie en leesKopie: wat gelezen werd, met het moment; vergeetSleutel wist het", () => {
+  const opslag = new Map();
+  const oud = context.localStorage;
+  context.localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, String(v)), removeItem: (k) => opslag.delete(k) };
+  try {
+    const D = vm.runInContext("Date", context);
+    gelijk(app("leesKopie")(), null, "nog niets");
+    const gelezen = { taken: "## Open\n", agenda: "", mensen: [["jan-peeters", "# Jan Peeters\n"]], werklijst: null, meldingen: null };
+    app("bewaarKopie")(gelezen, new D(2026, 11, 18, 21, 4));
+    const kopie = app("leesKopie")();
+    gelijk([JSON.stringify(kopie.gelezen), kopie.moment.getHours()], [JSON.stringify(gelezen), 21]);
+    opslag.set("overzicht.kopie", "{kapot");
+    gelijk(app("leesKopie")(), null, "een kapotte kopie telt niet");
+    app("bewaarKopie")(gelezen, new D());
+    context.localStorage.setItem("overzicht.sleutel", "s");
+    app("vergeetSleutel")();
+    gelijk([opslag.size, app("leesKopie")()], [0, null]);
+    context.localStorage.setItem = () => { throw new Error("vol"); };
+    opslag.set("overzicht.kopie", "oud");
+    app("bewaarKopie")(gelezen, new D());
+    gelijk(opslag.has("overzicht.kopie"), false, "past ze niet, dan liever geen dan een oude");
+  } finally {
+    context.localStorage = oud;
+  }
+});
+
+test("wanneerGelezen: vandaag, gisteren of de dag", () => {
+  const D = vm.runInContext("Date", context);
+  const w = app("wanneerGelezen");
+  gelijk([w(new D(2026, 11, 19, 8, 14)), w(new D(2026, 11, 18, 21, 4)), w(new D(2026, 11, 15, 17, 30))],
+    ["vandaag om 08:14", "gisteren om 21:04", "dinsdag 15/12 om 17:30"]);
 });
 
 // --- schrijven naar GitHub, nagebootst ------------------------------------------------------

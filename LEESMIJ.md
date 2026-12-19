@@ -17,6 +17,14 @@ alleen code: de gegevens blijven in de kluis.
   deed (open beloftes zonder `[door:: ]` die nog niet hoger staan) en Wachten
   op een ander (taken met `[wacht:: ]` en beloftes met `[door:: ]` die nog
   niet hoger staan). Een tik opent het gewone detailpaneel.
+- Openen zonder bereik: de app zelf staat op het toestel (via `sw.js`), en
+  wat laatst gelezen werd ook. Lukt het lezen niet, dan toont ze die kopie,
+  met bovenaan in het rood wanneer ze gelezen werd ("Geen bereik. Dit is wat
+  gisteren om 21:04 gelezen werd."). Komt het bereik terug, of open je de app
+  opnieuw, dan leest ze vers en schrijft ze weg wat wacht. Bij slecht bereik
+  wacht de pagina hoogstens vier seconden op het net. Bij een geweigerde
+  sleutel toont ze de kopie niet. "Sleutel vergeten op dit toestel" wist ook
+  de kopie.
 - Zonder bereik: een nieuwe taak, belofte of afspraak (ook via snel
   invoeren), een notitie en een verplaatsing worden op het toestel bewaard als
   er geen verbinding is. Bovenaan staat wat wacht. Zodra er weer bereik is (of
@@ -340,6 +348,13 @@ intrekken zonder de andere te raken.
 
 Drie bestanden, geen bouwstap, geen bibliotheken: `index.html`, `stijl.css`,
 `app.js`. Lokaal bekijken kan met `python3 -m http.server`.
+
+Daarnaast `sw.js`, de service worker. Die bewaart alleen de app zelf: de
+pagina (met bereik altijd eerst vers van GitHub Pages), `app.js` en
+`stijl.css` met hun `?v=` (van elk alleen de nieuwste), en het icoon. Wat er
+in de kluis staat, gaat er nooit door. De kopie van de kluis (`taken.md`,
+`agenda.md`, `mensen/`, de werklijst en de meldingen) bewaart `app.js` in de
+opslag van de browser, op het toestel, net als de sleutel.
 
 Alle schrijfwerk in de kluis gaat door één functie, `wijzigBestand` in
 `app.js`: het bestand vers lezen, aanpassen en terugschrijven met de versie

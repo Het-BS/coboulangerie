@@ -11,6 +11,8 @@ const KLUIS = {
 // De app heette eerst Overzicht. De namen in de opslag blijven, anders is de
 // sleutel op elk toestel weg.
 const SLEUTEL_OPSLAG = "overzicht.sleutel";
+// Een kopie van wat laatst gelezen werd, om zonder bereik te kunnen openen.
+const KOPIE_OPSLAG = "overzicht.kopie";
 
 const CATEGORIEEN = ["Paesmans", "BNS", "Persoonlijk"];
 
@@ -22,6 +24,7 @@ const el = (id) => document.getElementById(id);
 
 const stand = {
   items: [],
+  uitKopie: false, // true als wat er staat uit de kopie op het toestel komt
   tegel: null, // "te-laat" | "vandaag" | "week" | "afspraken"
   categorie: "alle",
   persoon: "alle",
@@ -94,9 +97,42 @@ function bewaarSleutel(sleutel) {
 function vergeetSleutel() {
   try {
     localStorage.removeItem(SLEUTEL_OPSLAG);
+    localStorage.removeItem(KOPIE_OPSLAG);
   } catch {
     // niets aan te doen
   }
+}
+
+// --- kopie op dit toestel ------------------------------------------------
+
+// Wat leesAlles() gaf, met het moment. Past het niet in de opslag van de
+// browser, dan geen kopie: liever geen dan een oude.
+function bewaarKopie(gelezen, moment) {
+  try {
+    localStorage.setItem(KOPIE_OPSLAG, JSON.stringify({ moment: moment.toISOString(), gelezen }));
+  } catch {
+    try { localStorage.removeItem(KOPIE_OPSLAG); } catch { /* niets aan te doen */ }
+  }
+}
+
+function leesKopie() {
+  try {
+    const kopie = JSON.parse(localStorage.getItem(KOPIE_OPSLAG) || "null");
+    if (!kopie || typeof kopie.gelezen?.taken !== "string" || !Array.isArray(kopie.gelezen.mensen)) return null;
+    return { moment: new Date(kopie.moment), gelezen: kopie.gelezen };
+  } catch {
+    return null;
+  }
+}
+
+// "vandaag om 08:14", "gisteren om 21:04" of "dinsdag 15/12 om 17:30".
+function wanneerGelezen(moment) {
+  const tijd = `${String(moment.getHours()).padStart(2, "0")}:${String(moment.getMinutes()).padStart(2, "0")}`;
+  const dagen = Math.round((vandaag() - new Date(moment.getFullYear(), moment.getMonth(), moment.getDate())) / 86400000);
+  if (dagen === 0) return `vandaag om ${tijd}`;
+  if (dagen === 1) return `gisteren om ${tijd}`;
+  const dag = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"][moment.getDay()];
+  return `${dag} ${moment.getDate()}/${moment.getMonth() + 1} om ${tijd}`;
 }
 
 // --- GitHub ----------------------------------------------------------------
@@ -105,7 +141,7 @@ async function vraagGitHub(pad, sleutel, soort) {
   const url =
     `https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}` +
     `/contents/${pad.split("/").map(encodeURIComponent).join("/")}?ref=${KLUIS.tak}`;
-  const antwoord = await fetch(url, {
+  const antwoord = await haal(url, {
     headers: {
       Accept: soort === "map" ? "application/vnd.github+json" : "application/vnd.github.raw+json",
       Authorization: `Bearer ${sleutel}`,
@@ -114,7 +150,9 @@ async function vraagGitHub(pad, sleutel, soort) {
     cache: "no-store",
   });
   if (antwoord.status === 401) {
-    throw new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
+    const fout = new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
+    fout.sleutel = true;
+    throw fout;
   }
   if (antwoord.status === 403 || antwoord.status === 404) {
     throw new Error(
@@ -136,7 +174,8 @@ async function leesAlles(sleutel) {
   try {
     return await leesAllesInEens(sleutel);
   } catch (fout) {
-    if (fout.sleutel) throw fout;
+    // Geen bereik: de oude weg zou alleen langer op hetzelfde wachten.
+    if (fout.sleutel || fout.netwerk) throw fout;
     return leesAllesLos(sleutel);
   }
 }
@@ -153,7 +192,7 @@ async function leesAllesInEens(sleutel) {
     }
   }`;
   const t = KLUIS.tak;
-  const antwoord = await fetch("https://api.github.com/graphql", {
+  const antwoord = await haal("https://api.github.com/graphql", {
     method: "POST",
     headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -2284,41 +2323,70 @@ async function laad() {
   }
 
   meld("Bezig met lezen…");
+  let gelezen;
   try {
-    // De persoonsnotities en de werklijst: lukt er één niet, dan valt alleen die weg.
-    const gelezen = await leesAlles(sleutel);
-    const { taken, agenda } = gelezen;
-    stand.twijfels = leesTwijfels(gelezen.meldingen || "");
-    const notities = gelezen.mensen;
-    const mensen = new Set(notities.map(([naam]) => naam));
-    stand.mensen = mensen;
-    let werklijst = null;
-    try { werklijst = gelezen.werklijst == null ? null : leesWerklijst(gelezen.werklijst); } catch { /* valt weg */ }
-
-    // Eerst alle namen en aliassen, dan pas de links in de beloftes lezen.
-    stand.personen = new Map(notities.map(([naam, t]) => [naam, leesPersoon(t || "", naam)]));
-    vulNamen();
-    const beloftes = notities.filter(([, t]) => t)
-      .map(([naam, t]) => [...leesBeloftes(t, naam, mensen), ...leesVragen(t, naam, mensen)]);
-    stand.werklijst = werklijst;
-    stand.boom = null;
-    stand.gezien = new Map();
-    stand.bestanden = new Map();
-    stand.bronnen = new Map([["taken.md", taken], ["agenda.md", agenda],
-      ...notities.filter(([, t]) => t).map(([naam, t]) => [`mensen/${naam}.md`, t])]);
-    stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat(),
-      ...(werklijst ? werklijstItems(werklijst, mensen) : [])];
-    if (!stand.maand) {
-      const nu = vandaag();
-      stand.maand = new Date(nu.getFullYear(), nu.getMonth(), 1);
-      stand.gekozenDag = iso(nu);
+    gelezen = await leesAlles(sleutel);
+  } catch (fout) {
+    // Zonder bereik, of als GitHub hapert: wat laatst gelezen werd. Niet bij
+    // een geweigerde sleutel, want die kan net ingetrokken zijn.
+    const kopie = fout.sleutel ? null : leesKopie();
+    if (!kopie) { meld(fout.message, true); return; }
+    try {
+      verwerkGelezen(kopie.gelezen);
+    } catch {
+      meld(fout.message, true);
+      return;
     }
-    const tijd = new Date().toLocaleTimeString("nl-BE", { hour: "2-digit", minute: "2-digit" });
-    meld(`Gelezen om ${tijd}.`);
+    stand.uitKopie = true;
+    const waarom = fout.netwerk ? "Geen bereik." : fout.message;
+    meld(`${waarom} Dit is wat ${wanneerGelezen(kopie.moment)} gelezen werd. ` +
+      "Wat je nu toevoegt of verplaatst, wacht op het toestel; afvinken en bewerken kan pas met bereik.", true);
     toon();
-    verwerkWachtrij();
+    toonWachtrij();
+    return;
+  }
+  try {
+    verwerkGelezen(gelezen);
   } catch (fout) {
     meld(fout.message, true);
+    return;
+  }
+  const nu = new Date();
+  stand.uitKopie = false;
+  bewaarKopie(gelezen, nu);
+  meld(`Gelezen om ${nu.toLocaleTimeString("nl-BE", { hour: "2-digit", minute: "2-digit" })}.`);
+  toon();
+  verwerkWachtrij();
+}
+
+// Zet wat leesAlles() gaf (of de kopie ervan) om in de stand van de app.
+// De persoonsnotities en de werklijst: lukt er één niet, dan valt alleen die weg.
+function verwerkGelezen(gelezen) {
+  const { taken, agenda } = gelezen;
+  stand.twijfels = leesTwijfels(gelezen.meldingen || "");
+  const notities = gelezen.mensen;
+  const mensen = new Set(notities.map(([naam]) => naam));
+  stand.mensen = mensen;
+  let werklijst = null;
+  try { werklijst = gelezen.werklijst == null ? null : leesWerklijst(gelezen.werklijst); } catch { /* valt weg */ }
+
+  // Eerst alle namen en aliassen, dan pas de links in de beloftes lezen.
+  stand.personen = new Map(notities.map(([naam, t]) => [naam, leesPersoon(t || "", naam)]));
+  vulNamen();
+  const beloftes = notities.filter(([, t]) => t)
+    .map(([naam, t]) => [...leesBeloftes(t, naam, mensen), ...leesVragen(t, naam, mensen)]);
+  stand.werklijst = werklijst;
+  stand.boom = null;
+  stand.gezien = new Map();
+  stand.bestanden = new Map();
+  stand.bronnen = new Map([["taken.md", taken], ["agenda.md", agenda],
+    ...notities.filter(([, t]) => t).map(([naam, t]) => [`mensen/${naam}.md`, t])]);
+  stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat(),
+    ...(werklijst ? werklijstItems(werklijst, mensen) : [])];
+  if (!stand.maand) {
+    const nu = vandaag();
+    stand.maand = new Date(nu.getFullYear(), nu.getMonth(), 1);
+    stand.gekozenDag = iso(nu);
   }
 }
 
@@ -4330,8 +4398,14 @@ el("wachtrij").addEventListener("click", (g) => {
   const weg = g.target.closest("[data-wachtrij-weg]");
   if (weg) { bewaarWachtrij(leesWachtrij().filter((o) => o.id !== weg.dataset.wachtrijWeg)); toonWachtrij(); }
 });
-window.addEventListener("online", verwerkWachtrij);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") verwerkWachtrij(); });
+window.addEventListener("online", () => {
+  // Stond de kopie er, dan eerst vers lezen; laad() schrijft daarna weg wat wacht.
+  if (stand.uitKopie) laad(); else verwerkWachtrij();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (stand.uitKopie && navigator.onLine !== false) laad(); else verwerkWachtrij();
+});
 el("zoek-open").addEventListener("click", () => {
   laadSessies();
   if (location.hash !== "#zoeken") location.hash = "#zoeken";
@@ -4367,3 +4441,8 @@ el("gedachte-formulier").addEventListener("submit", (g) => {
 });
 
 laad();
+
+// De service worker bewaart de app zelf, zodat ze ook zonder bereik opent.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => { /* dan alleen met bereik */ });
+}
