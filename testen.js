@@ -1173,6 +1173,45 @@ testWacht("zoekRepos: alleen privé-repo's waarin de sleutel mag schrijven", asy
   }
 });
 
+test("snel invoeren in een gedeelde repo: eerst kiezen, taak of afspraak", () => {
+  metRepos(ALLEEN_SAMEN, () => {
+    const zonder = app("leesSnelSoort")("Dinertje samen vr");
+    gelijk([zonder.soort, app("moetKiezen")(zonder)], ["taak", true], "zonder woord vooraan moet ze kiezen");
+    const taak = app("leesSnelSoort")("taak Dinertje samen vr");
+    gelijk([taak.soort, taak.tekst, taak.termijn, app("moetKiezen")(taak)], ["taak", "Dinertje samen", "2026-12-25", false]);
+    gelijk(app("volledig")(taak), true, "geen categorie nodig in een gedeelde repo");
+    const afspraak = app("leesSnelSoort")("afspraak Dinertje samen vr");
+    gelijk([afspraak.soort, afspraak.waar, app("moetKiezen")(afspraak)], ["afspraak", "Voorbeeld/samen", false]);
+  });
+  metRepos(TWEE, () => {
+    gelijk(app("moetKiezen")(app("leesSnelSoort")("Offerte sturen #bns vr")), false, "in de eigen kluis blijft het een taak");
+    gelijk(app("moetKiezen")(app("leesSnelSoort")("Dinertje #samen vr")), true);
+    gelijk(app("volledig")(app("leesSnel")("Offerte sturen vr")), false, "in de eigen kluis wel een categorie");
+  });
+  metRepos(ALLEEN_SAMEN, () => {
+    const keuze = app("toonSnelKeuze")(app("leesSnelSoort")("Dinertje samen vr"));
+    gelijk([keuze.includes("Taak, af tegen vr 25/12"), keuze.includes("Afspraak op vr 25/12")], [true, true]);
+  });
+});
+
+testWacht("schrijfNieuweTaak: in een gedeelde repo altijd [cat:: Samen]", async () => {
+  app("zetKluizen")(ALLEEN_SAMEN);
+  const stand = app("stand");
+  stand.mensen = new Set(); stand.items = []; stand.echt = new Map(); stand.bronnen = new Map();
+  const oud = context.localStorage;
+  context.localStorage = { getItem: (k) => (k === "overzicht.sleutel" ? "s" : null), setItem() {}, removeItem() {} };
+  const gh = nepGitHub({ "taken.md": "## Open\n" });
+  try {
+    await app("schrijfNieuweTaak")({ tekst: "Dakgoot laten nakijken", categorie: "BNS", termijn: "2027-01-05", wacht: "" });
+    gelijk(gh.kluis("taken.md"), "## Open\n\n- [ ] Dakgoot laten nakijken — 2026-12-19, eigen zeggen, via de app [cat:: Samen] [due:: 2027-01-05]\n");
+    gelijk(gh.log.berichten, ["Taak toegevoegd via de app"], "geen melding in een inbox");
+  } finally {
+    context.localStorage = oud;
+    app("zetKluizen")(null);
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
 test("leesRepoVeld: eigenaar/naam, ook als adres", () => {
   gelijk(app("leesRepoVeld")("Voorbeeld/samen"), { eigenaar: "Voorbeeld", repo: "samen", tak: "main" });
   gelijk(app("leesRepoVeld")("https://github.com/Voorbeeld/samen.git"), { eigenaar: "Voorbeeld", repo: "samen", tak: "main" });

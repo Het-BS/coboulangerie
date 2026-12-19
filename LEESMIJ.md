@@ -390,7 +390,11 @@ repo lezen, zonder eigen kluis.
   zo, in die repo.
 - Iets nieuws: bij "+ Taak" en "+ Afspraak" staat "Waar" (de eigen kluis of
   de gedeelde repo), en bij snel invoeren zet `#samen` het in de gedeelde
-  repo. Zonder eigen kluis komt alles in de gedeelde repo. Wat in een
+  repo. Zonder eigen kluis komt alles in de gedeelde repo. In een gedeelde
+  repo kies je geen categorie: een taak krijgt altijd `[cat:: Samen]`. Bij
+  snel invoeren kies je er altijd zelf of het een taak is (de datum op het
+  einde is dan de einddatum) of een afspraak (de dag zelf), met twee knoppen;
+  "taak …" of "afspraak …" vooraan zegt het meteen. Wat in een
   gedeelde repo komt, blijft helemaal letterlijk: geen links naar `mensen/`
   (die staan niet bij de ander), geen "Koppelen aan …", en geen melding in de
   inbox van de eigen kluis.

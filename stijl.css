@@ -237,6 +237,8 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
 .badge.persoonlijk { --cat: var(--cat-persoonlijk); }
 .badge.beloftes { --cat: var(--cat-beloftes); }
 .badge.badge-samen { --cat: var(--afspraak); }
+.snel-keuze { display: flex; gap: 8px; margin-top: 8px; }
+.snel-keuze .knop { flex: 1; }
 
 /* --- kalender ------------------------------------------------------------------------ */
 

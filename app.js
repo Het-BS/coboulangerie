@@ -27,6 +27,9 @@ const VERVAL_WAARSCHUW = 7; // zoveel dagen vooraf waarschuwt de app
 const KOPIE_OPSLAG = "overzicht.kopie";
 
 const CATEGORIEEN = ["Paesmans", "BNS", "Persoonlijk"];
+// Een taak in een gedeelde repo krijgt altijd deze categorie: daar horen
+// Paesmans, BNS en Persoonlijk niet. Zo blijft [cat:: ] er, zoals in de kluis.
+const CATEGORIE_SAMEN = "Samen";
 
 // Een taak of belofte ligt stil als de nieuwste datum in haar blok minstens
 // zoveel dagen oud is.
@@ -1735,7 +1738,8 @@ function toonTegels() {
 function toonFilters() {
   const taken = openTaken();
   const telCat = (c) => taken.filter((i) => (i.categorie || "Zonder") === c).length;
-  const cats = [...CATEGORIEEN];
+  const cats = KLUIS ? [...CATEGORIEEN] : [];
+  if (telCat(CATEGORIE_SAMEN)) cats.push(CATEGORIE_SAMEN);
   if (telCat("Beloftes")) cats.push("Beloftes");
   if (telCat("Zonder")) cats.push("Zonder");
   const chips = [["alle", `Alle (${taken.length})`], ...cats.map((c) => [c, `${c} (${telCat(c)})`])]
@@ -4056,6 +4060,7 @@ function openNieuw(vooraf = null) {
     el("nieuw-wacht").value = vooraf.wacht || "";
   }
   vulWaar("nieuw-waar", vooraf && vooraf.waar !== undefined ? vooraf.waar : standaardWaar());
+  toonCategorieKeuze();
   el("nieuw-termijn").min = iso(vandaag());
   el("nieuw").hidden = false;
   el("sluier").hidden = false;
@@ -4067,15 +4072,27 @@ function sluitNieuw() {
   verbergSluier();
 }
 
-function volledig({ tekst, categorie, termijn }) {
-  return Boolean(tekst.trim()) && CATEGORIEEN.includes(categorie) && /^\d{4}-\d{2}-\d{2}$/.test(termijn || "");
+// In een gedeelde repo is er geen categorie te kiezen (zie CATEGORIE_SAMEN).
+function volledig({ tekst, categorie, termijn, waar = "" }) {
+  return Boolean(tekst.trim()) && (Boolean(waar) || CATEGORIEEN.includes(categorie)) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(termijn || "");
+}
+
+// De categorie in "+ Taak" alleen voor de eigen kluis.
+function toonCategorieKeuze() {
+  const samen = Boolean(el("nieuw-waar").value);
+  el("nieuw-categorie").hidden = samen;
+  el("nieuw-categorie").required = !samen;
+  const label = document.querySelector('label[for="nieuw-categorie"]');
+  if (label) label.hidden = samen;
 }
 
 // Schrijft een nieuwe taak weg en geeft het onderwerp terug, of null als het niet lukte.
 // `waar` zoals bij schrijfAfspraak.
 async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht, elke = "", waar = standaardWaar() }) {
   const sleutel = leesSleutel();
-  if (!sleutel || !volledig({ tekst, categorie, termijn })) return null;
+  if (waar) categorie = CATEGORIE_SAMEN;
+  if (!sleutel || !volledig({ tekst, categorie, termijn, waar })) return null;
   meld("Bezig met toevoegen…");
   try {
     const gekoppeld = waar ? { tekst, gekoppeld: [] } : koppelNamen(tekst);
@@ -4195,8 +4212,11 @@ function leesSnel(regel) {
 // regel een belofte of een afspraak. @Naam is dan de persoon, niet op wie je
 // wacht; de datum op het einde is de einddatum of de dag van de afspraak.
 function leesSnelSoort(regel) {
+  // "taak" vooraan zegt het uitdrukkelijk; dan valt het woord weg.
+  const taak = regel.trim().match(/^taak(?:\s+|$)/i);
+  if (taak) return { soort: "taak", gekozen: true, ...leesSnel(regel.trim().slice(taak[0].length)) };
   const begin = regel.trim().match(/^(belofte\s+van|belofte|afspraak|vraag(?:\s+aan)?)(?:\s+|$)/i);
-  if (!begin) return { soort: "taak", ...leesSnel(regel) };
+  if (!begin) return { soort: "taak", gekozen: false, ...leesSnel(regel) };
   const rest = regel.trim().slice(begin[0].length);
   const t = leesSnel(rest);
   const soort = /^afspraak/i.test(begin[1]) ? "afspraak" : /^vraag/i.test(begin[1]) ? "vraag" : "belofte";
@@ -4255,7 +4275,8 @@ function toonSnel() {
   if (!regel.trim()) return;
   const soort = leesSnelSoort(regel);
   if (soort.soort !== "taak") { vak.innerHTML = toonSnelAnders(soort); return; }
-  const t = leesSnel(regel);
+  if (moetKiezen(soort)) { vak.innerHTML = toonSnelKeuze(soort); return; }
+  const t = soort;
   const delen = [
     `Taak${ontsnap(inWaar(t.waar))} · ${t.categorie || "<em>geen categorie</em>"}`,
     t.termijn ? `${korteDatum(t.termijn)} (${relatief(t.termijn)})` : "<em>geen einddatum</em>",
@@ -4269,7 +4290,8 @@ function toonSnel() {
   }
   const teKoppelen = t.waar ? [] : vindNamen(t.tekst).map((g) => g.naam);
   if (teKoppelen.length) delen.push(`koppelt ${ontsnap(teKoppelen.join(", "))}`);
-  const nodig = [!t.categorie && "#paesmans, #bns of #persoonlijk", !t.termijn && "een datum op het einde, zoals morgen, vr of 21/12"]
+  if (t.waar) delen[0] = `Taak${ontsnap(inWaar(t.waar))}`;
+  const nodig = [!t.categorie && !t.waar && "#paesmans, #bns of #persoonlijk", !t.termijn && "een datum op het einde, zoals morgen, vr of 21/12"]
     .filter(Boolean);
   vak.innerHTML = `<div class="soort">${delen.join(" · ")}</div><div>${opmaak(t.tekst) || "<em>nog geen tekst</em>"}</div>` +
     (nodig.length ? `<div class="zacht klein">Nog nodig: ${nodig.join("; ")}. Of druk op Enter voor het formulier.</div>` : "");
@@ -4311,8 +4333,33 @@ function kiesNaam(naam) {
   toonSuggesties();
 }
 
+// In een gedeelde repo kiest wie het intikt altijd zelf: taak of afspraak.
+// Alleen "afspraak …" of "taak …" vooraan zegt het al.
+function moetKiezen(soort) {
+  return soort.soort === "taak" && !soort.gekozen && Boolean(soort.waar);
+}
+
+// De datum op het einde is voor een taak de einddatum, voor een afspraak de
+// dag zelf: de knoppen zeggen het allebei.
+function toonSnelKeuze(soort) {
+  const dag = soort.termijn ? korteDatum(soort.termijn) : "";
+  return `<div class="soort">Taak of afspraak?</div><div>${opmaak(soort.tekst) || "<em>nog geen tekst</em>"}</div>` +
+    `<div class="snel-keuze"><button type="button" class="knop knop-tweede" data-snel-als="taak">` +
+    `${dag ? `Taak, af tegen ${ontsnap(dag)}` : "Taak"}</button>` +
+    `<button type="button" class="knop knop-tweede" data-snel-als="afspraak">` +
+    `${dag ? `Afspraak op ${ontsnap(dag)}` : "Afspraak"}</button></div>`;
+}
+
+// Zet "taak" of "afspraak" vooraan de regel en bewaart ze dan.
+function snelAls(soort) {
+  el("snelveld").value = `${soort} ${el("snelveld").value.trim()}`;
+  toonSnel();
+  bewaarSnel();
+}
+
 async function bewaarSnel() {
   const soort = leesSnelSoort(el("snelveld").value);
+  if (moetKiezen(soort)) { if (soort.tekst.trim()) toonSnel(); return; }
   let gelukt;
   if (soort.soort === "belofte") {
     if (!soort.tekst.trim() && !soort.bestand) return;
@@ -4329,7 +4376,7 @@ async function bewaarSnel() {
     el("snelknop").disabled = true;
     gelukt = await schrijfAfspraak({ tekst: soort.tekst, datum: soort.termijn, bestand: soort.bestand || "", waar: soort.waar });
   } else {
-    const t = leesSnel(el("snelveld").value);
+    const t = soort;
     if (!t.tekst.trim()) return;
     if (!volledig(t)) { openNieuw(t); return; }
     el("snelknop").disabled = true;
@@ -4939,6 +4986,11 @@ el("snel-namen").addEventListener("click", (g) => {
   const knop = g.target.closest("[data-naam]");
   if (knop) kiesNaam(knop.dataset.naam);
 });
+el("snel-voorbeeld").addEventListener("click", (g) => {
+  const knop = g.target.closest("[data-snel-als]");
+  if (knop) snelAls(knop.dataset.snelAls);
+});
+el("nieuw-waar").addEventListener("change", toonCategorieKeuze);
 el("snelformulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarSnel();
