@@ -42,6 +42,8 @@ const context = vm.createContext({
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   CSS: { escape: (t) => t },
   fetch: () => Promise.reject(new Error("Geen netwerk in de tests.")),
+  // Pauzes duren in de tests niet echt.
+  setTimeout: (doe) => setImmediate(doe),
   console,
   TextEncoder,
   TextDecoder,
@@ -69,6 +71,28 @@ function gelijk(echt, verwacht, wat = "") {
   const a = typeof echt === "string" ? echt : JSON.stringify(echt);
   const b = typeof verwacht === "string" ? verwacht : JSON.stringify(verwacht);
   if (a !== b) throw new Error(`${wat ? `${wat}: ` : ""}verwacht\n${b}\nmaar kreeg\n${a}`);
+}
+
+// Een test die moet wachten, zoals op een nagebootste GitHub. Ze lopen na
+// elkaar, na de gewone tests.
+const latere = [];
+function testWacht(naam, doe) {
+  latere.push(async () => {
+    try {
+      await doe();
+      geslaagd++;
+    } catch (fout) {
+      mislukt.push(`✗ ${naam}\n  ${fout.message.replace(/\n/g, "\n  ")}`);
+    }
+  });
+}
+
+async function gooitWacht(doe, stuk) {
+  try { await doe(); } catch (fout) {
+    if (!fout.message.includes(stuk)) throw new Error(`Verkeerde fout: ${fout.message}`);
+    return;
+  }
+  throw new Error(`Er had een fout moeten komen met "${stuk}".`);
 }
 
 function gooit(doe, stuk) {
@@ -597,8 +621,105 @@ test("isVoorbij: gisteren, vandaag na het uur, niet te lang geleden", () => {
     v(a("2026-12-19", "van 9 tot 11 uur"), om(11)), v(a("2026-12-19", "voormiddag"), om(23))], [false, true, true, false]);
 });
 
+// --- schrijven naar GitHub, nagebootst ------------------------------------------------------
+
+// Een kluis in het geheugen die antwoordt zoals de contents-API: lezen geeft
+// inhoud en sha, schrijven lukt alleen met de sha van de laatste versie.
+// `tussendoor` laat zoveel keer iemand anders vlak voor het schrijven iets
+// wijzigen; `status` laat elk schrijven met die code mislukken.
+function nepGitHub(bestanden, { tussendoor = 0, status = null } = {}) {
+  const kluis = new Map(Object.entries(bestanden).map(([pad, inhoud]) => [pad, { inhoud, sha: "sha0" }]));
+  const log = { gelezen: 0, geschreven: 0, berichten: [] };
+  let versie = 0;
+  const antwoord = (code, lijf = {}) => ({ ok: code < 300, status: code, json: async () => lijf });
+  context.fetch = async (url, opties = {}) => {
+    const pad = decodeURIComponent(url.split("/contents/")[1].split("?")[0]);
+    const huidig = kluis.get(pad);
+    if (!opties.method) {
+      log.gelezen++;
+      if (!huidig) return antwoord(404);
+      return antwoord(200, { content: Buffer.from(huidig.inhoud, "utf8").toString("base64"), sha: huidig.sha });
+    }
+    const lijf = JSON.parse(opties.body);
+    if (status) return antwoord(status);
+    if (tussendoor > 0 && huidig) {
+      tussendoor--;
+      kluis.set(pad, { inhoud: `${huidig.inhoud}iets van een ander\n`, sha: `sha${++versie}` });
+      return antwoord(409);
+    }
+    if (huidig ? lijf.sha !== huidig.sha : lijf.sha) return antwoord(huidig ? 409 : 422);
+    if (!huidig && !lijf.sha && kluis.has(pad)) return antwoord(422);
+    log.geschreven++;
+    log.berichten.push(lijf.message);
+    kluis.set(pad, { inhoud: Buffer.from(lijf.content, "base64").toString("utf8"), sha: `sha${++versie}` });
+    return antwoord(200, {});
+  };
+  return { kluis: (pad) => kluis.get(pad)?.inhoud, log };
+}
+
+const plus = (regel) => (inhoud) => `${inhoud}${regel}\n`;
+
+testWacht("wijzigBestand: leest vers, schrijft terug met de sha", async () => {
+  const gh = nepGitHub({ "taken.md": "## Open\n" });
+  const nieuw = await app("wijzigBestand")("taken.md", "s", "Taak via de app", plus("- [ ] Iets"));
+  gelijk([nieuw, gh.kluis("taken.md"), gh.log.berichten], ["## Open\n- [ ] Iets\n", "## Open\n- [ ] Iets\n", ["Taak via de app"]]);
+});
+
+testWacht("wijzigBestand: botst het, dan opnieuw op de nieuwe versie, tot drie keer", async () => {
+  const gh = nepGitHub({ "taken.md": "## Open\n" }, { tussendoor: 2 });
+  await app("wijzigBestand")("taken.md", "s", "x", plus("- [ ] Iets"));
+  gelijk(gh.kluis("taken.md"), "## Open\niets van een ander\niets van een ander\n- [ ] Iets\n", "de wijziging van de ander blijft");
+  gelijk(gh.log.gelezen, 3);
+  const gh2 = nepGitHub({ "taken.md": "## Open\n" }, { tussendoor: 3 });
+  await gooitWacht(() => app("wijzigBestand")("taken.md", "s", "x", plus("- [ ] Iets")), "veranderde net");
+  gelijk(gh2.kluis("taken.md").includes("- [ ] Iets"), false);
+});
+
+testWacht("wijzigBestand: een bestand dat er niet is", async () => {
+  nepGitHub({});
+  await gooitWacht(() => app("wijzigBestand")("taken.md", "s", "x", plus("a")), "kon niet gelezen worden (404)");
+  const gh = nepGitHub({});
+  await app("wijzigBestand")("inbox/gedachten.md", "s", "x", plus("a"), { alsNieuw: "# Kop\n" });
+  gelijk(gh.kluis("inbox/gedachten.md"), "# Kop\na\n");
+});
+
+testWacht("wijzigBestand: alleenNieuw overschrijft nooit", async () => {
+  const gh = nepGitHub({ "mensen/jan-peeters.md": "# Jan Peeters\n" });
+  await gooitWacht(() => app("wijzigBestand")("mensen/jan-peeters.md", "s", "x", () => "# Ander\n", { alleenNieuw: true }), "bestaat al");
+  gelijk([gh.kluis("mensen/jan-peeters.md"), gh.log.geschreven], ["# Jan Peeters\n", 0]);
+  await app("wijzigBestand")("mensen/eva-cee.md", "s", "x", () => "# Eva Cee\n", { alleenNieuw: true });
+  gelijk(gh.kluis("mensen/eva-cee.md"), "# Eva Cee\n");
+});
+
+testWacht("wijzigBestand: een sleutel die niet mag schrijven of verlopen is", async () => {
+  nepGitHub({ "taken.md": "x\n" }, { status: 403 });
+  await gooitWacht(() => app("wijzigBestand")("taken.md", "s", "x", plus("a")), "mag niet schrijven");
+  nepGitHub({}, { status: 403 });
+  await gooitWacht(() => app("wijzigBestand")("inbox/x.md", "s", "x", plus("a"), { alsNieuw: "" }), "mag niet schrijven");
+  nepGitHub({ "taken.md": "x\n" }, { status: 401 });
+  await gooitWacht(() => app("wijzigBestand")("taken.md", "s", "x", plus("a")), "niet aanvaard");
+});
+
+testWacht("wijzigBestand: geen verbinding geeft een netwerkfout voor de wachtrij", async () => {
+  context.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+  let fout;
+  try { await app("wijzigBestand")("taken.md", "s", "x", plus("a")); } catch (f) { fout = f; }
+  gelijk([fout.message, fout.netwerk], ["Geen verbinding met GitHub.", true]);
+});
+
+testWacht("schrijfGedachte: begint het bestand met de kop als het er nog niet is", async () => {
+  const gh = nepGitHub({});
+  await app("schrijfGedachte")("s", new (vm.runInContext("Date", context))(2026, 11, 19, 9, 5), "Eerste gedachte");
+  const inhoud = gh.kluis("inbox/gedachten.md");
+  gelijk([inhoud.startsWith(app("GEDACHTEN_KOP").replace(/\s*$/, "")), inhoud.endsWith("## 2026-12-19 09:05\n\nEerste gedachte\n")], [true, true]);
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
-for (const m of mislukt) console.log(m);
-console.log(`${geslaagd} geslaagd, ${mislukt.length} mislukt.`);
-process.exitCode = mislukt.length ? 1 : 0;
+(async () => {
+  for (const doe of latere) await doe();
+  context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  for (const m of mislukt) console.log(m);
+  console.log(`${geslaagd} geslaagd, ${mislukt.length} mislukt.`);
+  process.exitCode = mislukt.length ? 1 : 0;
+})();

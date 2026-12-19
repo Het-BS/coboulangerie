@@ -341,6 +341,13 @@ intrekken zonder de andere te raken.
 Drie bestanden, geen bouwstap, geen bibliotheken: `index.html`, `stijl.css`,
 `app.js`. Lokaal bekijken kan met `python3 -m http.server`.
 
+Alle schrijfwerk in de kluis gaat door één functie, `wijzigBestand` in
+`app.js`: het bestand vers lezen, aanpassen en terugschrijven met de versie
+die gelezen werd. Schreef iemand anders er net tussendoor (Obsidian,
+obsidian-git, een ander toestel), dan begint ze opnieuw vanaf de nieuwe
+versie, tot drie keer, met een korte pauze. Een nieuwe notitie in `mensen/`
+gaat er ook door, maar overschrijft nooit een bestaande.
+
 Een Content-Security-Policy in `index.html` laat alleen de eigen scripts,
 stijlen en beelden toe, en alleen verbinding met `api.github.com`. Mocht er
 ooit tekst uit de kluis als code uitgevoerd worden, dan kan die de sleutel

@@ -240,9 +240,6 @@ function koppen(sleutel) {
   };
 }
 
-// Leest het bestand vers, laat wijzig() de tekst aanpassen en schrijft het
-// terug op main. Is het intussen veranderd (iemand anders schreef, of
-// obsidian-git), dan één keer opnieuw vanaf de nieuwe versie.
 // fetch, maar een mislukte verbinding wordt een fout met .netwerk, zodat de
 // wachtrij ze herkent en ze niet verwart met een fout in de app.
 async function haal(url, opties) {
@@ -255,26 +252,54 @@ async function haal(url, opties) {
   }
 }
 
-async function wijzigBestand(pad, sleutel, bericht, wijzig) {
-  for (let poging = 0; poging < 2; poging++) {
-    const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
-    if (!lees.ok) throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
-    const bestand = await lees.json();
-    const nieuw = wijzig(vanBase64(bestand.content));
+const SCHRIJF_POGINGEN = 3;
 
+// Alle schrijfwerk in de kluis gaat hierdoor. Leest het bestand vers van main,
+// laat wijzig() de tekst aanpassen en schrijft het terug met de sha van die
+// versie. Veranderde het intussen (in Obsidian, door obsidian-git of een
+// ander toestel), dan weigert GitHub, en begint het opnieuw vanaf de nieuwe
+// versie, na een korte pauze, tot SCHRIJF_POGINGEN keer. Geeft de nieuwe tekst.
+//
+// Bestaat het bestand niet, dan is dat een fout, tenzij er `alsNieuw` is: dan
+// krijgt wijzig() die tekst om mee te beginnen. Met `alleenNieuw` mag het
+// bestand nog niet bestaan; een bestaand bestand wordt nooit overschreven.
+async function wijzigBestand(pad, sleutel, bericht, wijzig, { alsNieuw = null, alleenNieuw = false } = {}) {
+  if (alleenNieuw && alsNieuw === null) alsNieuw = "";
+  for (let poging = 1; poging <= SCHRIJF_POGINGEN; poging++) {
+    const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
+    let inhoud = alsNieuw;
+    let sha = null;
+    if (lees.ok) {
+      if (alleenNieuw) throw new Error(`${pad} bestaat al. Er is niets weggeschreven.`);
+      const bestand = await lees.json();
+      inhoud = vanBase64(bestand.content);
+      sha = bestand.sha;
+    } else if (lees.status === 401) {
+      throw new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
+    } else if (lees.status !== 404 || alsNieuw === null) {
+      throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
+    }
+
+    const nieuw = wijzig(inhoud);
     const schrijf = await haal(apiUrl(pad), {
       method: "PUT",
       headers: koppen(sleutel),
-      body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), sha: bestand.sha, branch: KLUIS.tak }),
+      body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), ...(sha ? { sha } : {}), branch: KLUIS.tak }),
     });
     if (schrijf.ok) return nieuw;
-    if (schrijf.status === 409 || schrijf.status === 422) continue;
+    if (schrijf.status === 409 || schrijf.status === 422) {
+      // Zonder sha betekent een weigering dat het bestand er intussen wel is.
+      if (alleenNieuw) throw new Error(`${pad} bestaat al. Er is niets weggeschreven.`);
+      if (poging < SCHRIJF_POGINGEN) await new Promise((klaar) => setTimeout(klaar, 400 * poging));
+      continue;
+    }
+    if (schrijf.status === 401) throw new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
     if (schrijf.status === 403 || schrijf.status === 404) {
-      throw new Error("De sleutel mag niet schrijven. Zet Contents op \"Read and write\" voor Copain.");
+      throw new Error(`De sleutel mag niet schrijven. Zet Contents op "Read and write" voor ${KLUIS.repo}.`);
     }
     throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
   }
-  throw new Error(`${pad} veranderde net. Vernieuw en probeer opnieuw.`);
+  throw new Error(`${pad} veranderde net een paar keer na elkaar. Vernieuw en probeer opnieuw.`);
 }
 
 // Een notitie onder een taak: een ingesprongen opsomming die begint met
@@ -2433,35 +2458,10 @@ function meldingRegel(moment, soort, pad, tekst) {
   return `- ${moment} · ${soort} · ${pad} · ${kort.length > 140 ? `${kort.slice(0, 137)}…` : kort}`;
 }
 
-// Leest het bestand, of begint het als het er nog niet is.
-async function wijzigOfMaak(pad, sleutel, bericht, wijzig) {
-  for (let poging = 0; poging < 2; poging++) {
-    const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
-    let inhoud = "";
-    let sha;
-    if (lees.ok) {
-      const bestand = await lees.json();
-      inhoud = vanBase64(bestand.content);
-      sha = bestand.sha;
-    } else if (lees.status !== 404) {
-      throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
-    }
-    const nieuw = wijzig(inhoud);
-    const schrijf = await haal(apiUrl(pad), {
-      method: "PUT",
-      headers: koppen(sleutel),
-      body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), ...(sha ? { sha } : {}), branch: KLUIS.tak }),
-    });
-    if (schrijf.ok) return nieuw;
-    if (schrijf.status === 409 || schrijf.status === 422) continue;
-    throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
-  }
-  throw new Error(`${pad} veranderde net. Probeer opnieuw.`);
-}
-
 function voerUit(sleutel, opdracht) {
   if (opdracht.soort === "melding") {
-    return wijzigOfMaak(opdracht.pad, sleutel, opdracht.bericht, (inhoud) => voegMeldingToe(inhoud, opdracht.args.regel));
+    return wijzigBestand(opdracht.pad, sleutel, opdracht.bericht, (inhoud) => voegMeldingToe(inhoud, opdracht.args.regel),
+      { alsNieuw: "" });
   }
   return wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
     (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args));
@@ -3145,18 +3145,6 @@ function nieuwePersoon(sjabloon, { naam, bedrijf, rol }, datum) {
   return tekst.replace(/^(# .+)$/m, `$1\n\nAangemaakt in de app — ${datum}, eigen zeggen, via de app.`);
 }
 
-async function maakBestand(pad, sleutel, bericht, inhoud) {
-  const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
-  if (lees.ok) throw new Error(`${pad} bestaat al. Er is niets weggeschreven.`);
-  if (lees.status !== 404) throw new Error(`${pad} kon niet nagekeken worden (${lees.status}).`);
-  const schrijf = await haal(apiUrl(pad), {
-    method: "PUT",
-    headers: koppen(sleutel),
-    body: JSON.stringify({ message: bericht, content: naarBase64(inhoud), branch: KLUIS.tak }),
-  });
-  if (!schrijf.ok) throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
-}
-
 function openPersoon(vooraf = "", koppelItem = -1) {
   sluitDetail();
   el("persoon-formulier").reset();
@@ -3192,7 +3180,7 @@ async function bewaarPersoon() {
   try {
     const sjabloon = await vraagGitHub("sjablonen/persoon.md", sleutel);
     const inhoud = nieuwePersoon(sjabloon, { naam, bedrijf: el("persoon-bedrijf").value, rol: el("persoon-rol").value }, iso(vandaag()));
-    await maakBestand(`mensen/${bestand}.md`, sleutel, "Persoon toegevoegd via de app", inhoud);
+    await wijzigBestand(`mensen/${bestand}.md`, sleutel, "Persoon toegevoegd via de app", () => inhoud, { alleenNieuw: true });
     stand.mensen.add(bestand);
     stand.personen.set(bestand, leesPersoon(inhoud, bestand));
     stand.bronnen.set(`mensen/${bestand}.md`, inhoud);
@@ -3728,31 +3716,8 @@ function voegGedachteToe(markdown, moment, tekst) {
 
 async function schrijfGedachte(sleutel, d, tekst) {
   const moment = `${iso(d)} ${uur(d)}`;
-  for (let poging = 0; poging < 2; poging++) {
-    const lees = await fetch(`${apiUrl(GEDACHTEN)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
-    let inhoud = GEDACHTEN_KOP;
-    let sha;
-    if (lees.ok) {
-      const bestand = await lees.json();
-      inhoud = vanBase64(bestand.content);
-      sha = bestand.sha;
-    } else if (lees.status !== 404) {
-      throw new Error(`${GEDACHTEN} kon niet gelezen worden (${lees.status}).`);
-    }
-    const schrijf = await fetch(apiUrl(GEDACHTEN), {
-      method: "PUT",
-      headers: koppen(sleutel),
-      body: JSON.stringify({ message: "Gedachte in de inbox via de app", content: naarBase64(voegGedachteToe(inhoud, moment, tekst)),
-        ...(sha ? { sha } : {}), branch: KLUIS.tak }),
-    });
-    if (schrijf.ok) return;
-    if (schrijf.status === 409 || schrijf.status === 422) continue;
-    if (schrijf.status === 403 || schrijf.status === 404) {
-      throw new Error("De sleutel mag niet schrijven. Zet Contents op \"Read and write\" voor Copain.");
-    }
-    throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
-  }
-  throw new Error(`${GEDACHTEN} veranderde net. Probeer opnieuw.`);
+  await wijzigBestand(GEDACHTEN, sleutel, "Gedachte in de inbox via de app",
+    (inhoud) => voegGedachteToe(inhoud, moment, tekst), { alsNieuw: GEDACHTEN_KOP });
 }
 
 // --- gedachten die nog niet verwerkt zijn ------------------------------------------------
