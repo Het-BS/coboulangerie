@@ -532,3 +532,4 @@ div.nieuwformulier { display: flex; }
 /* Afvinken en "In mijn agenda" naast elkaar bovenaan het detailpaneel. */
 .detail-knoppen { display: flex; gap: 8px; flex-wrap: wrap; }
 .detail-knoppen:not(:has(> :not([hidden]))) { display: none; }
+.knop.knop-tweede.dringend { border-color: var(--te-laat); color: var(--te-laat); }

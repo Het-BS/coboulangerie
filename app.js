@@ -1537,6 +1537,9 @@ function openDetail(index) {
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
   el("afvinken").hidden = !AFVINK_BERICHT[i.bron] || i.af;
   el("naar-agenda").hidden = i.bron !== "afspraak" || i.af || !i.termijn;
+  el("nabellen").hidden = i.bron !== "belofte" || i.af || !i.door;
+  el("nabellen").dataset.item = String(index);
+  el("nabellen").classList.toggle("dringend", Boolean(i.termijn) && dagenTot(i.termijn) < 0);
   el("naar-agenda").dataset.item = String(index);
   el("afvinken").disabled = false;
   el("afvinken").dataset.item = String(index);
@@ -1730,6 +1733,21 @@ function bewaarIcs(naam, inhoud) {
 
 function bestandsnaam(tekst) {
   return plat(kaal(tekst)).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "afspraak";
+}
+
+// Een belofte van een ander nabellen: het formulier voor een nieuwe taak,
+// ingevuld met een link naar die persoon en de tekst van de belofte, letterlijk.
+// Einddatum morgen; de categorie kies je zelf.
+function nabelTaak(i) {
+  const p = stand.personen.get(i.bij);
+  const wie = p ? `[[${i.bij}|${p.voornaam}]]` : i.door;
+  return { tekst: `${wie} aanspreken over de belofte: ${i.tekst}`, categorie: "", termijn: plusDagen(1), wacht: "" };
+}
+
+function nabellen(index) {
+  const i = stand.items[index];
+  if (!i || i.bron !== "belofte" || !i.door) return;
+  openNieuw(nabelTaak(i));
 }
 
 function afspraakNaarAgenda(index) {
@@ -3108,6 +3126,7 @@ el("volgende").addEventListener("click", () => {
 });
 
 el("afvinken").addEventListener("click", () => afvinken(Number(el("afvinken").dataset.item)));
+el("nabellen").addEventListener("click", () => nabellen(Number(el("nabellen").dataset.item)));
 el("naar-agenda").addEventListener("click", () => afspraakNaarAgenda(Number(el("naar-agenda").dataset.item)));
 el("alle-naar-agenda").addEventListener("click", alleAfsprakenNaarAgenda);
 el("notitieformulier").addEventListener("submit", (g) => {

@@ -304,6 +304,13 @@ test("bewerkTaak bij een belofte: [door:: ] weg en weer erbij", () => {
   gelijk(r.eersteRegel, "- [ ] Prijzen nakijken — 2026-12-12, eigen zeggen [door:: Jan] [due:: 2026-12-24]");
 });
 
+test("nabelTaak: link naar de persoon, de belofte letterlijk, morgen", () => {
+  app("stand").personen = new Map([["jan-peeters", { titel: "Jan Peeters", voornaam: "Jan", aliassen: [] }]]);
+  const [b] = app("leesBeloftes")(PERSOON, "jan-peeters", new Set(["jan-peeters"]));
+  gelijk(app("nabelTaak")(b), { tekst: "[[jan-peeters|Jan]] aanspreken over de belofte: Offerte sturen", categorie: "",
+    termijn: "2026-12-20", wacht: "" });
+});
+
 test("verplaats: een belofte zonder einddatum krijgt er een", () => {
   const r = app("verplaats")(PERSOON, OFFERTE, 7, "2026-12-23", "x",
     app("verplaatsZin")(null, "2026-12-23", "Voor kerst"));

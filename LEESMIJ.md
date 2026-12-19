@@ -187,6 +187,11 @@ alleen code: de gegevens blijven in de kluis.
   regel niet verandert, zodat ze opnieuw inlezen ze bijwerkt. Het gaat één
   richting op en niet vanzelf: een agenda die zichzelf bijwerkt, zou een
   openbaar adres met de afspraken nodig hebben, en de kluis is privé.
+- Nabellen: bij een open belofte van een ander (`[door:: …]`) staat
+  "Nabellen" bovenaan het detailpaneel, in het rood als ze over datum is. Het
+  opent "+ Taak", ingevuld met "[[persoon|Voornaam]] aanspreken over de
+  belofte: <de belofte, letterlijk>" en morgen als einddatum. De categorie kies
+  je zelf; pas daarna wordt er iets weggeschreven.
 - Een tabblad BNS met `paesmans/bns-werklijst.md`, per kopje open te klappen.
   Alleen lezen; *Afgerond* blijft weg. Een punt met `[due:: JJJJ-MM-DD]`
   staat ook in de kalender, in de kleur van BNS.
