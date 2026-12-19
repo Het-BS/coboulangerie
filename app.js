@@ -1278,9 +1278,8 @@ function openDetail(index) {
   el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
     (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
-  // Notities tonen bij alles wat ze kan hebben; toevoegen bij een taak of belofte.
+  // Notities bij een open taak, belofte of afspraak: tonen en toevoegen.
   el("notities-blok").hidden = !verplaatsbaar;
-  el("notitieformulier").hidden = !(isTaak || (i.bron === "belofte" && !i.af));
   el("wacht-blok").hidden = !isTaak;
   el("wacht-stand").textContent = i.wacht ? `Je wacht op ${i.wacht}.` : "Je wacht hier op niemand.";
   el("wachtveld").value = "";
@@ -1444,17 +1443,22 @@ function nu() {
   return `${iso(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+const NOTITIE_BERICHT = {
+  taak: "Notitie bij een taak via de app",
+  belofte: "Notitie bij een belofte via de app",
+  afspraak: "Notitie bij een afspraak via de app",
+};
+
 async function bewaarNotitie(index) {
   const item = stand.items[index];
   const sleutel = leesSleutel();
   const tekst = el("notitieveld").value;
-  if (!item || item.af || !sleutel || !tekst.trim() || (item.bron !== "taak" && item.bron !== "belofte")) return;
+  if (!item || item.af || !sleutel || !tekst.trim() || !NOTITIE_BERICHT[item.bron]) return;
   el("notitieknop").disabled = true;
   meld("Bezig met bewaren…");
   try {
     let resultaat;
-    const bericht = item.bron === "belofte" ? "Notitie bij een belofte via de app" : "Notitie bij een taak via de app";
-    const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) => {
+    const nieuw = await wijzigBestand(item.pad, sleutel, NOTITIE_BERICHT[item.bron], (inhoud) => {
       resultaat = voegNotitieToe(inhoud, item.eersteRegel, item.regelnummer, nu(), tekst);
       return resultaat.tekst;
     });
