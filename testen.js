@@ -457,6 +457,21 @@ test("WACHT_BEWERKINGEN: dezelfde wijziging als meteen schrijven", () => {
     .includes(`${PRINTER}\n      - Notitie 2026-12-19 08:00, via de app: Offline geschreven`), true);
 });
 
+test("zoek: ook in sessies, na de rest, nieuwste eerst", () => {
+  const stand = app("stand");
+  stand.bronnen = new Map([["taken.md", regels("## Open", "", PRINTER, "")]]);
+  stand.items = app("leesLijst")(stand.bronnen.get("taken.md"), "taak", new Set());
+  stand.sessies = [
+    ["sessies/2026-12-10-printers.md", "---\ndossier: \"x\"\n---\n# Printers in Hasselt\n\nDe printer is vervangen."],
+    ["sessies/2026-12-15-andere.md", "# Iets anders\n\nOok over de printer."],
+    ["sessies/2026-12-16-niets.md", "# Niets\n\nGeen treffer."],
+  ];
+  const r = app("zoek")("printer");
+  gelijk(r.map((t) => [t.staat, t.titel]), [["open", "Printer nakijken"], ["sessie", "Iets anders"], ["sessie", "Printers in Hasselt"]]);
+  gelijk(app("zoek")("dossier").length, 0, "het voorwerk telt niet");
+  stand.sessies = null;
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

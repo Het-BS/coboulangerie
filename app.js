@@ -1795,8 +1795,57 @@ function platGelijk(tekst) {
   return Array.from(tekst, (t) => { const p = plat(t); return p.length === t.length ? p : t.toLowerCase(); }).join("");
 }
 
+// De sessienotities: pas gelezen bij het eerste zoeken, in één aanvraag aan
+// GraphQL. Lukt dat niet, dan de nieuwste SESSIES_LOS één voor één.
+const SESSIES_LOS = 40;
+
+async function leesSessies(sleutel) {
+  const blob = "... on Blob { text isTruncated isBinary }";
+  try {
+    const antwoord = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: `query($eigenaar: String!, $repo: String!, $map: String!) { repository(owner: $eigenaar, name: $repo) {
+          map: object(expression: $map) { ... on Tree { entries { name type object { ${blob} } } } } } }`,
+        variables: { eigenaar: KLUIS.eigenaar, repo: KLUIS.repo, map: `${KLUIS.tak}:sessies` },
+      }),
+      cache: "no-store",
+    });
+    const { data } = await antwoord.json();
+    const entries = data && data.repository && data.repository.map && data.repository.map.entries;
+    if (!entries) throw new Error("GraphQL vond sessies/ niet.");
+    return entries.filter((b) => b.type === "blob" && b.name.endsWith(".md") && b.object && b.object.text != null)
+      .map((b) => [`sessies/${b.name}`, b.object.text]);
+  } catch {
+    const map = await vraagGitHub("sessies", sleutel, "map");
+    const namen = map.filter((b) => b.name.endsWith(".md")).map((b) => b.name).sort().reverse().slice(0, SESSIES_LOS);
+    return Promise.all(namen.map((n) => vraagGitHub(`sessies/${n}`, sleutel).then((t) => [`sessies/${n}`, t]).catch(() => null)))
+      .then((r) => r.filter(Boolean));
+  }
+}
+
+function laadSessies() {
+  if (stand.sessies || stand.sessiesBezig) return;
+  stand.sessiesBezig = leesSessies(leesSleutel())
+    .then((lijst) => { stand.sessies = lijst; })
+    .catch(() => { stand.sessies = []; stand.sessiesFout = true; })
+    .finally(() => { stand.sessiesBezig = null; if (huidigTab() === "zoeken") toonZoeken(); });
+}
+
+// Een sessienotitie als één treffer: haar titel, de datum uit de naam.
+function sessieIndex(lijst) {
+  return lijst.map(([pad, tekst]) => {
+    const kop = tekst.match(/^# (.+)$/m);
+    const datum = (pad.match(/(\d{4}-\d{2}-\d{2})/) || [])[1] || null;
+    const zonderVoorwerk = tekst.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/^#{1,6}\s+/gm, "");
+    return { soort: "sessie", staat: "sessie", datum, titel: kop ? kop[1].trim() : pad.replace(/^sessies\//, ""),
+      tekst: kaal(zonderVoorwerk), pad, item: -1 };
+  });
+}
+
 function zoekIndex() {
-  const index = [];
+  const index = [...sessieIndex(stand.sessies || [])];
   for (const [pad, md] of stand.bronnen) {
     const soort = SOORT_VAN_PAD(pad);
     const items = soort === "belofte"
@@ -1845,7 +1894,7 @@ function titelVanWeggehaald(tekst) {
 function zoek(vraag, index = zoekIndex()) {
   const woorden = plat(vraag).split(/\s+/).filter(Boolean);
   if (!woorden.length) return [];
-  const volgorde = { open: 0, af: 1, weg: 2 };
+  const volgorde = { open: 0, af: 1, weg: 2, sessie: 3 };
   return index
     .filter((r) => { const t = plat(`${r.titel}\n${r.tekst}`); return woorden.every((w) => t.includes(w)); })
     .sort((a, b) => volgorde[a.staat] - volgorde[b.staat] ||
@@ -1880,7 +1929,7 @@ function zoekFragment(tekst, vraag) {
   return `${van > 0 ? "…" : ""}${html}${tot < vlak.length ? "…" : ""}`;
 }
 
-const SOORT_NAAM_ZOEK = { taak: "Taak", belofte: "Belofte", afspraak: "Afspraak", notitie: "Notitie", bns: "BNS" };
+const SOORT_NAAM_ZOEK = { taak: "Taak", belofte: "Belofte", afspraak: "Afspraak", notitie: "Notitie", bns: "BNS", sessie: "Sessie" };
 
 function toonZoeken() {
   const vraag = stand.zoek;
@@ -1890,10 +1939,14 @@ function toonZoeken() {
     lijst.innerHTML = `<li class="leeg">Typ een woord, een naam of een stuk zin. Afgevinkte en weggehaalde dingen tellen mee.</li>`;
     return;
   }
+  laadSessies();
   const treffers = zoek(vraag);
-  el("zoekaantal").textContent = treffers.length ? `${treffers.length} gevonden` : "";
+  const sessies = stand.sessiesBezig ? " Bezig met de sessies te lezen…"
+    : stand.sessiesFout ? " De sessies konden niet gelezen worden." : "";
+  el("zoekaantal").textContent = `${treffers.length ? `${treffers.length} gevonden.` : ""}${sessies}`.trim();
   lijst.innerHTML = treffers.slice(0, 100).map((r) => {
-    const staat = r.staat === "af" ? ` · afgevinkt${r.datum ? ` ${korteDatum(r.datum)}` : ""}`
+    const staat = r.staat === "sessie" ? (r.datum ? ` · ${korteDatum(r.datum)}` : "")
+      : r.staat === "af" ? ` · afgevinkt${r.datum ? ` ${korteDatum(r.datum)}` : ""}`
       : r.staat === "weg" ? ` · weggehaald${r.datum ? ` ${korteDatum(r.datum)}` : ""}`
       : r.datum ? ` · ${korteDatum(r.datum)}` : "";
     return `<li class="zoek-${r.staat}"${r.item >= 0 ? ` data-item="${r.item}"` : ""}>
@@ -3520,6 +3573,7 @@ el("wachtrij").addEventListener("click", (g) => {
 window.addEventListener("online", verwerkWachtrij);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") verwerkWachtrij(); });
 el("zoek-open").addEventListener("click", () => {
+  laadSessies();
   if (location.hash !== "#zoeken") location.hash = "#zoeken";
   setTimeout(() => el("zoekveld").focus(), 0);
 });

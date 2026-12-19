@@ -32,7 +32,10 @@ alleen code: de gegevens blijven in de kluis.
   hand geschreven zijn. Elk woord moet erin staan; hoofdletters en accenten
   tellen niet. Eerst wat open is (op datum), dan wat afgevinkt of weggehaald
   is (nieuwste eerst). Een tik op iets wat open is, opent het detailpaneel.
-  Wat `sessie` al naar `sessies/` verhuisde, en gedachten, vindt het niet.
+  Ook de sessienotities in `sessies/` doen mee, daar staat wat `sessie` uit
+  `taken.md` haalde. Ze komen na de rest, nieuwste eerst, en worden pas
+  gelezen als je voor het eerst zoekt: in één aanvraag, of anders de nieuwste
+  40 één voor één. Gedachten vindt het niet.
 - Tegels met wat te laat is, vandaag, deze week, de afspraken van deze week,
   en wat stilligt.
 - Liggengebleven: een open taak of belofte ligt stil als de nieuwste datum in
