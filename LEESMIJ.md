@@ -66,8 +66,8 @@ alleen code: de gegevens blijven in de kluis.
   naar dinsdag 22/12: <opmerking letterlijk>`. Zo blijft de oude datum
   leesbaar, beweegt de taak weer, en neemt `sessie` de notitie mee. Het uur
   van een afspraak staat in haar tekst en verandert niet; zet een nieuw uur in
-  de opmerking. De notities bij een belofte of afspraak staan nu ook in het
-  detailpaneel; er zelf een toevoegen kan alleen bij een taak.
+  de opmerking. De notities bij een afspraak staan ook in het detailpaneel;
+  er zelf een toevoegen kan bij een taak of een belofte.
 
 - Wachten op een ander: in het detailpaneel van een taak zet je op wie je
   wacht. In `taken.md` komt dan `[wacht:: Voornaam]` vlak voor `[cat:: …]`;
@@ -81,8 +81,9 @@ alleen code: de gegevens blijven in de kluis.
   in de tegels. Afvinken kan in het detailpaneel: `- [ ]` wordt `- [x]`, met
   `✅ JJJJ-MM-DD` vlak voor `[due:: …]` of anders op het einde van de tekst.
   De belofte blijft in de notitie staan; "Ongedaan maken" draait het terug.
-  Notities bij een belofte gaan via Obsidian of Claude, behalve die van een
-  verplaatsing.
+  Een notitie bij een belofte kan ook in het detailpaneel, net als bij een
+  taak: ze komt letterlijk als ingesprongen regel onder de belofte in de
+  notitie van die persoon.
 - Een nieuwe belofte toevoegen met "+ Belofte", of vanuit de voorbereiding op
   een afspraak: persoon, wie het beloofde, de tekst, en een einddatum als die
   er is. Ze komt letterlijk onderaan `## Afspraken` in de notitie van die

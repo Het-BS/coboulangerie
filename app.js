@@ -1278,9 +1278,9 @@ function openDetail(index) {
   el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
     (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
-  // Notities tonen bij alles wat ze kan hebben; toevoegen alleen bij een taak.
+  // Notities tonen bij alles wat ze kan hebben; toevoegen bij een taak of belofte.
   el("notities-blok").hidden = !verplaatsbaar;
-  el("notitieformulier").hidden = !isTaak;
+  el("notitieformulier").hidden = !(isTaak || (i.bron === "belofte" && !i.af));
   el("wacht-blok").hidden = !isTaak;
   el("wacht-stand").textContent = i.wacht ? `Je wacht op ${i.wacht}.` : "Je wacht hier op niemand.";
   el("wachtveld").value = "";
@@ -1448,19 +1448,20 @@ async function bewaarNotitie(index) {
   const item = stand.items[index];
   const sleutel = leesSleutel();
   const tekst = el("notitieveld").value;
-  if (!item || !sleutel || !tekst.trim()) return;
+  if (!item || item.af || !sleutel || !tekst.trim() || (item.bron !== "taak" && item.bron !== "belofte")) return;
   el("notitieknop").disabled = true;
   meld("Bezig met bewaren…");
   try {
     let resultaat;
-    const nieuw = await wijzigBestand("taken.md", sleutel, "Notitie bij een taak via de app", (inhoud) => {
+    const bericht = item.bron === "belofte" ? "Notitie bij een belofte via de app" : "Notitie bij een taak via de app";
+    const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) => {
       resultaat = voegNotitieToe(inhoud, item.eersteRegel, item.regelnummer, nu(), tekst);
       return resultaat.tekst;
     });
-    vervangTaken(nieuw);
+    vervangNa(item.pad, nieuw);
     el("notitieveld").value = "";
     toon();
-    openDetail(zoekTaak(resultaat.regelnummer));
+    openDetail(zoekItem(item.pad, resultaat.regelnummer));
     meld("Notitie bewaard.");
   } catch (fout) {
     meld(fout.message, true);
