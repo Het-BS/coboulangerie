@@ -220,6 +220,11 @@ alleen code: de gegevens blijven in de kluis.
   Alleen lezen; *Afgerond* blijft weg. Een punt met `[due:: JJJJ-MM-DD]`
   staat ook in de kalender, in de kleur van BNS.
 
+- BNS in de voorbereiding: gaat een afspraak over BNS (ze noemt "BNS", of ze
+  linkt naar iemand met `bedrijf: BNS…` in zijn notitie, zoals Jannick), dan
+  staan in de voorbereiding ook de open punten met een datum uit de
+  werklijst, de vroegste eerst (hoogstens tien), met een link naar het
+  tabblad BNS.
 - Vragen aan iemand: de vinkjes onder `## Vragen` in de notitie van die
   persoon in `mensen/`. Ze staan in de voorbereiding op een afspraak met die
   persoon, met een veld "Vraag aan …" om er een toe te voegen. Ook snel

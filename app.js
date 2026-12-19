@@ -1018,7 +1018,8 @@ function leesPersoon(markdown, bestand) {
   }
   const kop = markdown.match(/^# (.+)$/m);
   const titel = kop ? kop[1].trim() : bestand.replace(/-/g, " ");
-  return { titel, voornaam: titel.split(/\s+/)[0], aliassen };
+  const bedrijf = (voorwerk.match(/^bedrijf:[ \t]*(.+)$/m) || [, ""])[1].trim();
+  return { titel, voornaam: titel.split(/\s+/)[0], aliassen, bedrijf };
 }
 
 // Open afspraken in een persoonsnotitie: de vinkjes onder "## Afspraken".
@@ -1544,11 +1545,36 @@ function itemRegel(i) {
     <div>${ontsnap(i.onderwerp)}</div></li>`;
 }
 
+// Gaat een afspraak over BNS? Als ze "BNS" noemt, of gelinkt is aan iemand
+// wiens notitie "bedrijf: BNS…" heeft.
+function gaatOverBns(afspraak) {
+  if (afspraak.bron !== "afspraak") return false;
+  if (/(^|[^\p{L}])BNS([^\p{L}]|$)/u.test(kaal(`${afspraak.tekst} ${afspraak.herkomst || ""}`))) return true;
+  return afspraak.bestanden.some((b) => /^bns/i.test((stand.personen.get(b) || {}).bedrijf || ""));
+}
+
+const BNS_IN_VOORBEREIDING = 10;
+
+function bnsVoorbereiding() {
+  const punten = stand.items.filter((i) => i.bron === "bns" && !i.af)
+    .sort((a, b) => (a.termijn || "9999").localeCompare(b.termijn || "9999"));
+  const lijst = punten.slice(0, BNS_IN_VOORBEREIDING).map((i) => `<li data-item="${stand.items.indexOf(i)}">
+      <div class="soort">${opmaak(i.sectie)}${i.termijn ? ` · <span class="${toestand(i.termijn)}">${korteDatum(i.termijn)}, ${relatief(i.termijn)}</span>` : ""}</div>
+      <div>${ontsnap(i.onderwerp)}</div></li>`).join("") || `<li class="leeg">Geen punten met een datum op de werklijst.</li>`;
+  return `<section class="voorbereiding">
+      <h3>Voorbereiding · Werklijst BNS</h3>
+      <ul class="notitielijst klikbaar">${lijst}</ul>
+      ${punten.length > BNS_IN_VOORBEREIDING ? `<p class="zacht klein">En nog ${punten.length - BNS_IN_VOORBEREIDING} punten.</p>` : ""}
+      <a href="#bns" class="knop-link">De hele werklijst</a>
+    </section>`;
+}
+
 function toonVoorbereiding(afspraak) {
   const doel = el("voorbereiding");
   const bestanden = afspraak.bron === "afspraak" ? afspraak.bestanden : [];
-  doel.hidden = bestanden.length === 0;
-  if (!bestanden.length) { doel.innerHTML = ""; return; }
+  const bns = gaatOverBns(afspraak) && Boolean(stand.werklijst);
+  doel.hidden = bestanden.length === 0 && !bns;
+  if (doel.hidden) { doel.innerHTML = ""; return; }
   const sleutel = leesSleutel();
   doel.innerHTML = bestanden.map((bestand) => {
     const p = stand.personen.get(bestand);
@@ -1578,7 +1604,7 @@ function toonVoorbereiding(afspraak) {
       <ul class="notitielijst klikbaar">${lijst(taken, "Geen open taken met deze persoon.")}</ul>
       <button type="button" class="knop-link" data-belofte-bij="${ontsnap(bestand)}">+ Belofte bij ${ontsnap(p ? p.voornaam : bestand)}</button>
     </section>`;
-  }).join("");
+  }).join("") + (bns ? bnsVoorbereiding() : "");
   for (const bestand of bestanden) {
     const vak = () => doel.querySelector(`[data-gezien="${CSS.escape(bestand)}"]`);
     laatstGezien(bestand, sleutel)

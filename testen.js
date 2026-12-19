@@ -577,6 +577,16 @@ test("herhalende taken: volgende datum, afvinken en opnieuw, zetten met bewerken
   gelijk(app("bewerkTaak")(b.tekst, b.eersteRegel, 3, null, "", "x", "Bewerkt: y", undefined, "").eersteRegel, PRINTER);
 });
 
+test("gaatOverBns: BNS in de tekst, of iemand van BNS gelinkt", () => {
+  const stand = app("stand");
+  stand.personen = new Map([["jan-peeters", { titel: "Jan Peeters", voornaam: "Jan", aliassen: [], bedrijf: "BNS hybrIT" }],
+    ["eva-c", { titel: "Eva Cee", voornaam: "Eva", aliassen: [], bedrijf: "Paesmans" }]]);
+  const a = (tekst, bestanden = []) => ({ bron: "afspraak", tekst, herkomst: "", bestanden });
+  gelijk([app("gaatOverBns")(a("Levering door BNS")), app("gaatOverBns")(a("Overleg", ["jan-peeters"])),
+    app("gaatOverBns")(a("Overleg", ["eva-c"])), app("gaatOverBns")(a("Bnsx en ABNS"))], [true, true, false, false]);
+  gelijk(app("leesPersoon")("---\nbedrijf: BNS hybrIT\n---\n# Jan Peeters\n", "jan-peeters").bedrijf, "BNS hybrIT");
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);
