@@ -949,6 +949,29 @@ test("vergeetSleutel: ook de wachtrij en het klad van een gedachte", () => {
   gelijk([...opslag.keys()], []);
 });
 
+testWacht("gedachte zonder bereik: wacht, met het uur van toen, en komt later in de inbox", async () => {
+  const opslag = new Map([["overzicht.sleutel", "s"]]);
+  const oud = context.localStorage;
+  context.localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, String(v)), removeItem: (k) => opslag.delete(k) };
+  try {
+    const stand = app("stand");
+    stand.mensen = new Set(); stand.items = []; stand.echt = new Map(); stand.bronnen = new Map();
+    const D = vm.runInContext("Date", context);
+    context.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+    gelijk(await app("schrijfGedachte")("s", new D(2026, 11, 19, 7, 42), "In de auto bedacht\n\nnog een regel"), false, "wacht");
+    gelijk(app("wachtendeGedachten")(), [{ moment: "2026-12-19 07:42", tekst: "In de auto bedacht\n\nnog een regel" }]);
+    const gh = nepGitHub({});
+    await app("verwerkWachtrij")();
+    const inhoud = gh.kluis("inbox/gedachten.md");
+    gelijk([inhoud.startsWith("# Gedachten uit de app"), inhoud.endsWith("## 2026-12-19 07:42\n\nIn de auto bedacht\n\nnog een regel\n")], [true, true]);
+    gelijk([app("wachtendeGedachten")().length, stand.bronnen.has("inbox/gedachten.md"), gh.log.berichten], [0, false, ["Gedachte in de inbox via de app"]],
+      "niet in de lijsten of het zoeken");
+  } finally {
+    context.localStorage = oud;
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 (async () => {

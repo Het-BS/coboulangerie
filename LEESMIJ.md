@@ -57,9 +57,8 @@ alleen code: de gegevens blijven in de kluis.
   een tweede keer te doen. Een notitie bewerken of weghalen zoekt de notitie
   op haar datum en eerste regel, niet alleen op haar plaats.
 
-  Wat nog altijd bereik vraagt: "Ongedaan maken", gedachten
-  (vastleggen bewaart ze wel als klad op het toestel), een notitie voor iemand
-  nieuw, twijfels oplossen, en wat de app pas leest als je erom vraagt
+  Wat nog altijd bereik vraagt: "Ongedaan maken", een gedachte bewerken of
+  verwijderen, een notitie voor iemand nieuw, twijfels oplossen, en wat de app pas leest als je erom vraagt
   (zoeken in `sessies/`, de terugblik, de voorbereiding uit het dagboek).
 - Zoeken met "Zoeken" (het vergrootglas op de gsm) bovenaan: één veld over
   taken, afspraken, beloftes in `mensen/`, hun notities en de werklijst van
@@ -339,7 +338,12 @@ alleen code: de gegevens blijven in de kluis.
   die dag onder `## Hersenspinsels`. Zo komt er geen dicteerfout in het
   dagboek, dat nooit herschreven wordt. Dicteren kan met de microfoon van het
   toetsenbord. Wat je typt blijft op het toestel bewaard tot het weggeschreven
-  is.
+  is. Zonder bereik gaat de gedachte in de wachtrij, met het uur waarop je ze
+  bewaarde, en wordt ze vanzelf weggeschreven zodra er bereik is. Tot dan
+  staat ze bovenaan "Nog niet verwerkt" met "wacht op bereik", zonder
+  Bewerken of Verwijderen; weggooien kan in de balk bovenaan. Ze komt niet in
+  de lijsten of het zoeken, en ook niet in het dagboek: alleen in
+  `inbox/gedachten.md`, zoals met bereik.
 
   Onder het veld staan de gedachten die nog niet verwerkt zijn, nieuwste
   eerst, met "Bewerken". Bewerken kan alleen met een opmerking: het uur blijft,

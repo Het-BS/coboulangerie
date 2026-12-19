@@ -2658,8 +2658,15 @@ const WACHT_BEWERKINGEN = {
   afspraak: (inhoud, a) => voegAfspraakToe(inhoud, a.regels),
   vraag: (inhoud, a) => voegVraagToe(inhoud, a.regels),
   notitie: (inhoud, a) => voegNotitieToe(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.tekst).tekst,
+  gedachte: (inhoud, a) => voegGedachteToe(inhoud, a.moment, a.tekst),
   // verplaats, afvinken, herhalen en de rest: uit BEWERKINGEN hieronder.
 };
+
+// Bestanden die in de lijsten staan (taken, agenda, mensen/). De inbox en de
+// gedachten niet: die zijn er alleen om in te schrijven.
+function inLijsten(pad) {
+  return pad === "taken.md" || pad === "agenda.md" || /^mensen\/[^/]+\.md$/.test(pad);
+}
 
 // Wijzigingen aan een bestaand blok, met bereik en zonder: elk geeft
 // { tekst, regelnummer? }. Alles wat ze nodig hebben, zit in de args, ook het
@@ -2765,8 +2772,10 @@ function voerUit(sleutel, opdracht) {
     return wijzigBestand(opdracht.pad, sleutel, opdracht.bericht, (inhoud) => voegMeldingToe(inhoud, opdracht.args.regel),
       { alsNieuw: "", onzeker });
   }
+  // De gedachten beginnen hun bestand als het er nog niet is, de rest niet.
+  const alsNieuw = opdracht.soort === "gedachte" ? GEDACHTEN_KOP : null;
   return wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
-    (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args), { onzeker });
+    (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args), { onzeker, alsNieuw });
 }
 
 function meldingOpdracht(opdracht) {
@@ -2927,7 +2936,7 @@ function zetInWachtrij(opdracht, fout = null, reden = "bereik") {
   const rij = leesWachtrij();
   rij.push({ ...opdracht, ...(fout && fout.onzeker ? { onzeker: fout.onzeker } : {}), id: `${Date.now()}-${rij.length}` });
   if (!bewaarWachtrij(rij)) throw new Error("Geen bereik, en deze browser laat niet toe dat het op het toestel bewaard wordt.");
-  if (opdracht.soort !== "melding") {
+  if (inLijsten(opdracht.pad)) {
     toonMetWachtrij([opdracht.pad]);
     if (stand.items.length) toon();
   }
@@ -2956,7 +2965,7 @@ async function verwerkWachtrij() {
         try {
           const nieuw = await voerUit(sleutel, opdracht);
           bewaarWachtrij(leesWachtrij().filter((o) => o.id !== opdracht.id));
-          if (stand.items.length && opdracht.soort !== "melding") vervangNa(opdracht.pad, nieuw);
+          if (stand.items.length && inLijsten(opdracht.pad)) vervangNa(opdracht.pad, nieuw);
           if (opdracht.soort !== "melding") gelukt++;
           await meldInInbox(sleutel, opdracht);
         } catch (fout) {
@@ -2967,7 +2976,7 @@ async function verwerkWachtrij() {
             break;
           }
           bewaarWachtrij(leesWachtrij().map((o) => (o.id === opdracht.id ? { ...o, fout: fout.message } : o)));
-          if (opdracht.soort !== "melding") { toonMetWachtrij([opdracht.pad]); geweigerd = true; }
+          if (inLijsten(opdracht.pad)) { toonMetWachtrij([opdracht.pad]); geweigerd = true; }
         }
       }
       if (gestopt) break;
@@ -2976,6 +2985,7 @@ async function verwerkWachtrij() {
     wachtrijBezig = false;
   }
   if ((gelukt || geweigerd) && stand.items.length) toon();
+  if (gelukt && !el("gedachte").hidden) toonGedachten();
   if (gelukt) meld(gelukt === 1 ? "Wat zonder bereik wachtte, is weggeschreven." : `${gelukt} dingen die zonder bereik wachtten, zijn weggeschreven.`);
   toonWachtrij();
 }
@@ -4045,10 +4055,19 @@ function voegGedachteToe(markdown, moment, tekst) {
   return `${markdown.replace(/\s*$/, "")}\n\n## ${moment}\n\n${schoon}\n`;
 }
 
+// Schrijft de gedachte weg, of zet ze zonder bereik in de wachtrij, met het
+// uur van nu. Geeft false als ze wacht.
 async function schrijfGedachte(sleutel, d, tekst) {
   const moment = `${iso(d)} ${uur(d)}`;
-  await wijzigBestand(GEDACHTEN, sleutel, "Gedachte in de inbox via de app",
-    (inhoud) => voegGedachteToe(inhoud, moment, tekst), { alsNieuw: GEDACHTEN_KOP });
+  const nieuw = await schrijfOfWacht(sleutel, { soort: "gedachte", pad: GEDACHTEN, bericht: "Gedachte in de inbox via de app",
+    args: { moment, tekst }, beschrijving: `gedachte van ${moment.slice(11)}` });
+  return nieuw !== null;
+}
+
+// De gedachten die nog in de wachtrij staan, in volgorde.
+function wachtendeGedachten() {
+  return leesWachtrij().filter((o) => o.soort === "gedachte" && !o.fout)
+    .map((o) => ({ moment: o.args.moment, tekst: o.args.tekst.replace(/\r\n?/g, "\n").replace(/^\s*\n|\s+$/g, "") }));
 }
 
 // --- gedachten die nog niet verwerkt zijn ------------------------------------------------
@@ -4152,19 +4171,26 @@ async function toonGedachten() {
   const sleutel = leesSleutel();
   if (!sleutel) return;
   doel.innerHTML = `<li class="leeg">Bezig met lezen…</li>`;
+  // Wat nog op bereik wacht: bovenaan, zonder Bewerken of Verwijderen (dat kan
+  // pas als ze in de kluis staat; weggooien kan in de balk bovenaan).
+  const wachtend = () => wachtendeGedachten().map((g) => `<li>
+      <div class="soort">${ontsnap(g.moment)} · <span class="op-toestel">wacht op bereik</span></div>
+      <div class="gedachte-tekst">${ontsnap(g.tekst).replace(/\n/g, "<br>")}</div>
+    </li>`).reverse().join("");
   try {
     const tekst = await vraagGitHub(GEDACHTEN, sleutel).catch((fout) => {
       if (/Geen toegang/.test(fout.message)) return "";
       throw fout;
     });
     stand.gedachten = leesGedachten(tekst);
-    doel.innerHTML = stand.gedachten.map((g, k) => `<li data-gedachte="${k}">
+    doel.innerHTML = (wachtend() + stand.gedachten.map((g, k) => `<li data-gedachte="${k}">
       <div class="soort">${ontsnap(g.moment)} · <button type="button" class="knop-link klein" data-gedachte-bewerk="${k}">Bewerken</button> · <button type="button" class="knop-link klein gevaar" data-gedachte-weg="${k}">Verwijderen</button></div>
       <div class="gedachte-tekst">${ontsnap(g.tekst).replace(/\n/g, "<br>")}</div>
       ${g.geschiedenis.length ? `<div class="zacht klein">${g.geschiedenis.length === 1 ? "Eén keer" : `${g.geschiedenis.length} keer`} bewerkt</div>` : ""}
-    </li>`).reverse().join("") || `<li class="leeg">Er wacht geen gedachte meer.</li>`;
+    </li>`).reverse().join("")) || `<li class="leeg">Er wacht geen gedachte meer.</li>`;
   } catch (fout) {
-    doel.innerHTML = `<li class="leeg">${ontsnap(fout.message)}</li>`;
+    const zonder = fout.netwerk ? "Geen bereik: de gedachten in de kluis zijn nu niet te lezen." : fout.message;
+    doel.innerHTML = wachtend() + `<li class="leeg">${ontsnap(zonder)}</li>`;
   }
 }
 
@@ -4406,11 +4432,12 @@ async function bewaarGedachte() {
   meld("Bezig met bewaren…");
   try {
     const d = new Date();
-    await schrijfGedachte(sleutel, d, tekst);
+    const weg = await schrijfGedachte(sleutel, d, tekst);
     el("gedachte-tekst").value = "";
     try { localStorage.removeItem(GEDACHTE_KLAD); } catch { /* niets */ }
     sluitGedachte();
-    meld(`Gedachte bewaard om ${uur(d)}. Ze wordt nagekeken bij het verwerken op de computer.`);
+    if (weg) meld(`Gedachte bewaard om ${uur(d)}. Ze wordt nagekeken bij het verwerken op de computer.`);
+    else meldWacht(`de gedachte van ${uur(d)}`);
   } catch (fout) {
     meld(fout.message, true);
   } finally {
