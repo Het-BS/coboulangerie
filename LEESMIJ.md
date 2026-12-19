@@ -84,7 +84,7 @@ alleen code: de gegevens blijven in de kluis.
 - Snel invoeren in één regel, bovenaan Vandaag en Taken:
   `Paul bellen over de printers #bns @Tom ma`. `#paesmans`, `#bns` of
   `#persoonlijk` (of `#p`, `#b`, `#pe`) is de categorie, `@Naam` op wie je
-  wacht (`@Tom-Smeyers` als de voornaam twee keer voorkomt), en de woorden op
+  wacht (`@Tom-B` als de voornaam twee keer voorkomt), en de woorden op
   het einde de einddatum. Typ je `@`, dan staan eronder de namen uit
   `mensen/` om aan te tikken, met de volledige naam als de voornaam twee keer
   voorkomt. De einddatum: `vandaag`, `morgen`, `overmorgen`, een weekdag
@@ -221,14 +221,14 @@ alleen code: de gegevens blijven in de kluis.
   staat ook in de kalender, in de kleur van BNS.
 
 - BNS in de voorbereiding: gaat een afspraak over BNS (ze noemt "BNS", of ze
-  linkt naar iemand met `bedrijf: BNS…` in zijn notitie, zoals Jannick), dan
+  linkt naar iemand met `bedrijf: BNS…` in zijn notitie, zoals Bram), dan
   staan in de voorbereiding ook de open punten met een datum uit de
   werklijst, de vroegste eerst (hoogstens tien), met een link naar het
   tabblad BNS.
 - Vragen aan iemand: de vinkjes onder `## Vragen` in de notitie van die
   persoon in `mensen/`. Ze staan in de voorbereiding op een afspraak met die
   persoon, met een veld "Vraag aan …" om er een toe te voegen. Ook snel
-  invoeren kan: `vraag @Jan staan de wachtwoorden in KeePass?`; daar blijft
+  invoeren kan: `vraag @Jan komt de levering vrijdag?`; daar blijft
   alles behalve `@Jan` letterlijk staan, ook een datum op het einde. Een vraag
   komt onderaan `## Vragen`, met "— JJJJ-MM-DD, eigen zeggen, via de app"; is
   die sectie er nog niet, dan komt ze vlak voor `## Waarnemingen`. Tik op een
@@ -263,18 +263,18 @@ alleen code: de gegevens blijven in de kluis.
   `## Twijfels` in `inbox/nieuw-uit-de-app.md`, in de vorm
   `- datum · soort · bestand · tekst · naam · kandidaten`. Bovenaan Vandaag
   staat dan "Na te kijken uit de app", met per twijfel een knop: "Tom is Tom
-  Smeyers" (koppelen), "Notitie voor Lies" (een nieuwe notitie, daarna
+  Beta" (koppelen), "Notitie voor Lies" (een nieuwe notitie, daarna
   gekoppeld), "Taak openen" (als er een categorie of einddatum ontbreekt), of
   "Laat zo". Daarna haalt de app de twijfel weg, en ook de andere twijfels
   over dezelfde naam in hetzelfde item. Een twijfel in gewone woorden heeft
   alleen "Laat zo".
 - Namen koppelen aan `mensen/`: een naam die bij precies één notitie hoort
   (de volledige naam, een alias, of de voornaam als niemand anders hem heeft),
-  met een hoofdletter en als los woord, wordt een link. "Jannick" wordt
-  `[[jannick-hermans|Jannick]]`; wat je leest, verandert niet. Dat gebeurt
+  met een hoofdletter en als los woord, wordt een link. "Bram" wordt
+  `[[bram-claes|Bram]]`; wat je leest, verandert niet. Dat gebeurt
   vanzelf bij een nieuwe taak of afspraak (het voorbeeld onder de snelle
-  regel zegt "koppelt Jannick"). Bij een bestaande taak of afspraak met zo'n
-  naam zonder link staat bovenaan het detailpaneel "Koppelen aan Jannick";
+  regel zegt "koppelt Bram"). Bij een bestaande taak of afspraak met zo'n
+  naam zonder link staat bovenaan het detailpaneel "Koppelen aan Bram";
   dat zet de link op de eerste plek waar de naam staat, met "Ongedaan maken".
   Een voornaam die twee keer voorkomt, koppelt niet: schrijf dan de
   volledige naam. Pas met een link toont de voorbereiding op een afspraak de
@@ -340,6 +340,12 @@ intrekken zonder de andere te raken.
 
 Drie bestanden, geen bouwstap, geen bibliotheken: `index.html`, `stijl.css`,
 `app.js`. Lokaal bekijken kan met `python3 -m http.server`.
+
+Een Content-Security-Policy in `index.html` laat alleen de eigen scripts,
+stijlen en beelden toe, en alleen verbinding met `api.github.com`. Mocht er
+ooit tekst uit de kluis als code uitgevoerd worden, dan kan die de sleutel
+nergens heen sturen. Een nieuwe bron (een lettertype, een andere API) moet
+daar eerst bij.
 
 `testen.js` test wat de app in de kluis schrijft: `node testen.js`. Het laadt
 `app.js` zonder browser, met "vandaag" vast op 19 december 2026, en gebruikt

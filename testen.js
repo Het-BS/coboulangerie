@@ -106,14 +106,14 @@ const AGENDA = regels(
   "",
   "## Wat eraan komt",
   "",
-  "- [ ] Om 14u overleg in Hasselt met [[jan-peeters|Jan]] — 2026-12-17, eigen zeggen",
+  "- [ ] Om 14u overleg in Mechelen met [[jan-peeters|Jan]] — 2026-12-17, eigen zeggen",
   "      [due:: 2026-12-22]",
   "- [ ] Levering van de switchen — 2026-12-17, eigen zeggen [due:: 2026-12-28]",
   "",
   "<!-- Op 2026-12-10 weggehaald, eigen zeggen, in gesprek: iets ouds. -->",
   "",
 );
-const OVERLEG = "- [ ] Om 14u overleg in Hasselt met [[jan-peeters|Jan]] — 2026-12-17, eigen zeggen";
+const OVERLEG = "- [ ] Om 14u overleg in Mechelen met [[jan-peeters|Jan]] — 2026-12-17, eigen zeggen";
 
 const PERSOON = regels(
   "# Jan Peeters",
@@ -325,12 +325,12 @@ const GEDACHTEN = regels("# Gedachten uit de app", "", "Uitleg.", "",
   "## 2026-12-19 09:00", "", "Tweede", "");
 
 test("bewerkGedachte en verwijderGedachte", () => {
-  let t = app("bewerkGedachte")(GEDACHTEN, 0, "2026-12-19 08:00", "Ik moet Jannick bellen", "Verkeerd verstaan", "2026-12-19 10:00");
-  gelijk(app("leesGedachten")(t).map((g) => [g.tekst, g.geschiedenis.length]), [["Ik moet Jannick bellen", 1], ["Tweede", 0]]);
+  let t = app("bewerkGedachte")(GEDACHTEN, 0, "2026-12-19 08:00", "Ik moet Bram bellen", "Verkeerd verstaan", "2026-12-19 10:00");
+  gelijk(app("leesGedachten")(t).map((g) => [g.tekst, g.geschiedenis.length]), [["Ik moet Bram bellen", 1], ["Tweede", 0]]);
   t = app("verwijderGedachte")(t, 0, "2026-12-19 08:00", "Al gedaan", "2026-12-19 10:05");
   gelijk(app("leesGedachten")(t).map((g) => g.moment), ["2026-12-19 09:00"]);
   gelijk(t.split("\n").slice(4, 6), [
-    "<!-- Gedachte van 2026-12-19 08:00 weggehaald 2026-12-19 10:05, eigen zeggen, via de app: Al gedaan. Was: Ik moet Jannick bellen -->",
+    "<!-- Gedachte van 2026-12-19 08:00 weggehaald 2026-12-19 10:05, eigen zeggen, via de app: Al gedaan. Was: Ik moet Bram bellen -->",
     "<!-- Bewerkt 2026-12-19 10:00, eigen zeggen, via de app: Verkeerd verstaan. Was: Ik moet Janik bellen / over de switchen -->"]);
   gooit(() => app("bewerkGedachte")(t, 0, "2026-12-19 08:00", "x", "y", "z"), "niet meer zo");
 });
@@ -388,8 +388,8 @@ test("uurUitTekst: om 14u, 10u30, 14:30, van 10 tot 12 uur, geen uur", () => {
   const u = (t) => JSON.stringify(app("uurUitTekst")(t));
   gelijk(u("Om 14u overleg"), JSON.stringify({ van: [14, 0], tot: null }));
   gelijk(u("om 10u30 bij BNS"), JSON.stringify({ van: [10, 30], tot: null }));
-  gelijk(u("Overleg 14:30 in Hasselt"), JSON.stringify({ van: [14, 30], tot: null }));
-  gelijk(u("van 10 tot 12 uur in Hasselt"), JSON.stringify({ van: [10, 0], tot: [12, 0] }));
+  gelijk(u("Overleg 14:30 in Mechelen"), JSON.stringify({ van: [14, 30], tot: null }));
+  gelijk(u("van 10 tot 12 uur in Mechelen"), JSON.stringify({ van: [10, 0], tot: [12, 0] }));
   gelijk(u("9u-11u30 training"), JSON.stringify({ van: [9, 0], tot: [11, 30] }));
   gelijk(u("[[jan|Jan]] ter plaatse, voormiddag"), "null");
   gelijk(u("Start op 1 maart, 2027"), "null");
@@ -401,8 +401,8 @@ test("uurUitTekst: om 14u, 10u30, 14:30, van 10 tot 12 uur, geen uur", () => {
 
 test("maakIcs: met uur, hele dag, tekens en lange regels", () => {
   const nu = new Date(Date.UTC(2026, 11, 19, 9, 0, 0));
-  const met = { pad: "agenda.md", eersteRegel: "- [ ] a", termijn: "2026-12-22", onderwerp: "Om 14u overleg; met Jan, in Hasselt",
-    tekst: "Om 14u overleg; met [[jan-peeters|Jan]], in Hasselt", herkomst: "2026-12-17, eigen zeggen" };
+  const met = { pad: "agenda.md", eersteRegel: "- [ ] a", termijn: "2026-12-22", onderwerp: "Om 14u overleg; met Jan, in Mechelen",
+    tekst: "Om 14u overleg; met [[jan-peeters|Jan]], in Mechelen", herkomst: "2026-12-17, eigen zeggen" };
   const zonder = { pad: "agenda.md", eersteRegel: "- [ ] b", termijn: "2026-12-31", onderwerp: "Levering",
     tekst: "Levering " + "heel lang ".repeat(12), herkomst: "" };
   const ics = app("maakIcs")([met, zonder], nu);
@@ -410,7 +410,7 @@ test("maakIcs: met uur, hele dag, tekens en lange regels", () => {
   gelijk(r[0], "BEGIN:VCALENDAR");
   gelijk(r.includes("DTSTART;TZID=Europe/Brussels:20261222T140000"), true, "begin");
   gelijk(r.includes("DTEND;TZID=Europe/Brussels:20261222T150000"), true, "einde na een uur");
-  gelijk(r.includes("SUMMARY:Om 14u overleg\\; met Jan\\, in Hasselt"), true, "tekens");
+  gelijk(r.includes("SUMMARY:Om 14u overleg\\; met Jan\\, in Mechelen"), true, "tekens");
   gelijk(r.includes("DTSTART;VALUE=DATE:20261231") && r.includes("DTEND;VALUE=DATE:20270101"), true, "hele dag");
   gelijk(r.every((l) => Buffer.byteLength(l) <= 75), true, "regels hoogstens 75 bytes");
   gelijk(r.some((l) => l.startsWith(" ")), true, "lange regel gevouwen");
@@ -462,27 +462,27 @@ test("zoek: ook in sessies, na de rest, nieuwste eerst", () => {
   stand.bronnen = new Map([["taken.md", regels("## Open", "", PRINTER, "")]]);
   stand.items = app("leesLijst")(stand.bronnen.get("taken.md"), "taak", new Set());
   stand.sessies = [
-    ["sessies/2026-12-10-printers.md", "---\ndossier: \"x\"\n---\n# Printers in Hasselt\n\nDe printer is vervangen."],
+    ["sessies/2026-12-10-printers.md", "---\ndossier: \"x\"\n---\n# Printers in Mechelen\n\nDe printer is vervangen."],
     ["sessies/2026-12-15-andere.md", "# Iets anders\n\nOok over de printer."],
     ["sessies/2026-12-16-niets.md", "# Niets\n\nGeen treffer."],
   ];
   const r = app("zoek")("printer");
-  gelijk(r.map((t) => [t.staat, t.titel]), [["open", "Printer nakijken"], ["sessie", "Iets anders"], ["sessie", "Printers in Hasselt"]]);
+  gelijk(r.map((t) => [t.staat, t.titel]), [["open", "Printer nakijken"], ["sessie", "Iets anders"], ["sessie", "Printers in Mechelen"]]);
   gelijk(app("zoek")("dossier").length, 0, "het voorwerk telt niet");
   stand.sessies = null;
 });
 
 test("vragen: toevoegen, lezen, beantwoorden", () => {
   // Nog geen "## Vragen": vlak voor "## Waarnemingen".
-  let md = app("voegVraagToe")(PERSOON, ["- [ ] Staan de wachtwoorden in KeePass? — 2026-12-19, eigen zeggen, via de app"]);
-  gelijk(md.split("\n").slice(9, 13), ["## Vragen", "", "- [ ] Staan de wachtwoorden in KeePass? — 2026-12-19, eigen zeggen, via de app", ""]);
+  let md = app("voegVraagToe")(PERSOON, ["- [ ] Komt de levering vrijdag? — 2026-12-19, eigen zeggen, via de app"]);
+  gelijk(md.split("\n").slice(9, 13), ["## Vragen", "", "- [ ] Komt de levering vrijdag? — 2026-12-19, eigen zeggen, via de app", ""]);
   md = app("voegVraagToe")(md, ["- [ ] Tweede?"]);
   const vragen = app("leesVragen")(md, "jan-peeters", new Set(["jan-peeters"]));
-  gelijk(vragen.map((v) => [v.bron, v.tekst, v.regelnummer]), [["vraag", "Staan de wachtwoorden in KeePass?", 12], ["vraag", "Tweede?", 13]]);
+  gelijk(vragen.map((v) => [v.bron, v.tekst, v.regelnummer]), [["vraag", "Komt de levering vrijdag?", 12], ["vraag", "Tweede?", 13]]);
   gelijk(app("leesBeloftes")(md, "jan-peeters", new Set()).length, 2, "beloftes blijven apart");
   const r = app("beantwoordVraag")(md, vragen[0].eersteRegel, 12, "2026-12-19 10:00", "Ja, allebei", "2026-12-19");
   gelijk(r.tekst.split("\n").slice(11, 14), [
-    "- [x] Staan de wachtwoorden in KeePass? — 2026-12-19, eigen zeggen, via de app ✅ 2026-12-19",
+    "- [x] Komt de levering vrijdag? — 2026-12-19, eigen zeggen, via de app ✅ 2026-12-19",
     "      - Notitie 2026-12-19 10:00, via de app: Antwoord: Ja, allebei",
     "- [ ] Tweede?"]);
   gelijk(app("leesVragen")(r.tekst, "jan-peeters", new Set()).length, 1, "beantwoord valt weg");
@@ -499,25 +499,25 @@ test("leesSnelSoort: vraag @Jan, de datum blijft in de vraag", () => {
 
 test("koppelNamen: volledige naam, alias, unieke voornaam; niet in een link, niet dubbel", () => {
   app("stand").personen = new Map([
-    ["jannick-hermans", { titel: "Jannick Hermans", voornaam: "Jannick", aliassen: [] }],
+    ["bram-claes", { titel: "Bram Claes", voornaam: "Bram", aliassen: [] }],
     ["tom-a", { titel: "Tom Alfa", voornaam: "Tom", aliassen: [] }],
     ["tom-b", { titel: "Tom Beta", voornaam: "Tom", aliassen: ["Tommy"] }],
     ["eva-c", { titel: "Eva Cee", voornaam: "Eva", aliassen: [] }],
   ]);
   const k = (t) => app("koppelNamen")(t).tekst;
-  gelijk(k("Om 10u met Jannick en Tom in Hasselt"), "Om 10u met [[jannick-hermans|Jannick]] en Tom in Hasselt", "Tom komt twee keer voor");
+  gelijk(k("Om 10u met Bram en Tom in Mechelen"), "Om 10u met [[bram-claes|Bram]] en Tom in Mechelen", "Tom komt twee keer voor");
   gelijk(k("Overleg met Tom Beta en Tommy"), "Overleg met [[tom-b|Tom Beta]] en Tommy", "één keer per persoon");
-  gelijk(k("Jannick Hermans ter plaatse"), "[[jannick-hermans|Jannick Hermans]] ter plaatse");
-  gelijk(k("[[jannick-hermans|Jannick]] en Jannick"), "[[jannick-hermans|Jannick]] en Jannick", "al gelinkt");
+  gelijk(k("Bram Claes ter plaatse"), "[[bram-claes|Bram Claes]] ter plaatse");
+  gelijk(k("[[bram-claes|Bram]] en Bram"), "[[bram-claes|Bram]] en Bram", "al gelinkt");
   gelijk(k("evaluatie en Evaline, geen Eva-mail"), "evaluatie en Evaline, geen Eva-mail", "geen deel van een woord");
   gelijk(k("Gesprek met Eva."), "Gesprek met [[eva-c|Eva]].");
 });
 
 test("koppelInBlok: in een bestaande afspraak, ook op een tweede regel", () => {
-  const md = regels("## Wat eraan komt", "", "- [ ] Overleg in Hasselt, voormiddag, met", "      Jannick — 2026-12-17, eigen zeggen [due:: 2026-12-22]", "");
-  const r = app("koppelInBlok")(md, "- [ ] Overleg in Hasselt, voormiddag, met", 3, "Jannick", "jannick-hermans");
-  gelijk(r.tekst.split("\n")[3], "      [[jannick-hermans|Jannick]] — 2026-12-17, eigen zeggen [due:: 2026-12-22]");
-  gooit(() => app("koppelInBlok")(r.tekst, r.eersteRegel, 3, "Jannick", "jannick-hermans"), "staat niet meer zo");
+  const md = regels("## Wat eraan komt", "", "- [ ] Overleg in Mechelen, voormiddag, met", "      Bram — 2026-12-17, eigen zeggen [due:: 2026-12-22]", "");
+  const r = app("koppelInBlok")(md, "- [ ] Overleg in Mechelen, voormiddag, met", 3, "Bram", "bram-claes");
+  gelijk(r.tekst.split("\n")[3], "      [[bram-claes|Bram]] — 2026-12-17, eigen zeggen [due:: 2026-12-22]");
+  gooit(() => app("koppelInBlok")(r.tekst, r.eersteRegel, 3, "Bram", "bram-claes"), "staat niet meer zo");
 });
 
 test("voegMeldingToe: nieuw bestand, dan aanvullen onder Na te kijken", () => {

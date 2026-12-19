@@ -971,7 +971,7 @@ function personenIn(tekst, mensen) {
 }
 
 // Dezelfde links, maar als bestandsnaam in mensen/. Een alias uit de notitie
-// zelf telt ook, zodat [[tom-smeyers]] bij tom-marketing uitkomt.
+// zelf telt ook, zodat [[tom-b]] bij tom-beta uitkomt.
 function bestandenIn(tekst, mensen) {
   const bestanden = [];
   for (const [, doel] of tekst.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]+)?\]\]/g)) {
@@ -3292,7 +3292,7 @@ function sluitAfspraak() {
 // --- namen koppelen aan mensen/ ------------------------------------------------------------
 //
 // Een naam in de tekst die bij precies één notitie in mensen/ hoort, wordt een
-// link: "Jannick" wordt "[[jannick-hermans|Jannick]]". Wat je leest, verandert
+// link: "Bram" wordt "[[bram-claes|Bram]]". Wat je leest, verandert
 // niet. Telt: de volledige naam, een alias, of de voornaam als niemand anders in
 // mensen/ die heeft. Met een hoofdletter, als los woord, en niet in een link.
 
@@ -3306,7 +3306,7 @@ function koppelKandidaten() {
       if (naam && /^\p{Lu}/u.test(naam) && naam.length >= 3) kandidaten.push({ naam, bestand });
     }
   }
-  // Langste eerst, zodat "Jannick Hermans" voor "Jannick" gaat.
+  // Langste eerst, zodat "Bram Claes" voor "Bram" gaat.
   return kandidaten.sort((a, b) => b.naam.length - a.naam.length);
 }
 
