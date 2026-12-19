@@ -247,6 +247,12 @@ test("verplaatsKeuzes: vanaf vandaag", () => {
   gelijk(app("verplaatsKeuzes")().map(([, d]) => d), ["2026-12-20", "2026-12-21", "2026-12-26", "2027-01-02"]);
 });
 
+test("zetTerug: alleen als het bestand niet veranderde", () => {
+  const vorige = { pad: "taken.md", voor: "oud", na: "nieuw" };
+  gelijk(app("zetTerug")("nieuw", vorige), "oud");
+  gooit(() => app("zetTerug")("nieuw en meer", vorige), "veranderde intussen");
+});
+
 // --- afspraken -------------------------------------------------------------------------------
 
 test("voegAfspraakToe: na de laatste afspraak, boven de commentaren", () => {

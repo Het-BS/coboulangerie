@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-19q">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-19t">
 </head>
 <body>
   <header class="balk">
@@ -122,6 +122,7 @@
       <button type="button" class="knop-rond" id="detail-sluiten" aria-label="Sluiten">×</button>
     </div>
     <h2 id="detail-titel"></h2>
+    <p id="detail-melding" class="binnen-melding" role="status"></p>
     <button type="button" class="knop afvinken" id="afvinken" hidden>✓ Afvinken</button>
     <dl class="velden">
       <dt>Einddatum</dt><dd id="detail-datum"></dd>
@@ -279,6 +280,7 @@
       <button type="submit" class="knop" id="gedachte-knop">Bewaren</button>
     </form>
     <h3>Nog niet verwerkt</h3>
+    <p id="gedachte-melding" class="binnen-melding" role="status"></p>
     <ul class="notitielijst" id="gedachten-lijst"></ul>
   </aside>
   <datalist id="namen"></datalist>
@@ -288,6 +290,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-19q"></script>
+  <script src="app.js?v=2026-12-19t"></script>
 </body>
 </html>

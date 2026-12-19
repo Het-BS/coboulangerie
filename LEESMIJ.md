@@ -81,6 +81,13 @@ alleen code: de gegevens blijven in de kluis.
   en, als die veranderde, `Categorie was: …` of `Beloofd door was: …`. De einddatum verander je met
   Verplaatsen.
 
+- "Ongedaan maken" na verplaatsen, bewerken of verwijderen, ook van een
+  notitie of een gedachte: de knop staat in de melding, ook in het
+  detailpaneel. De app zet dan het bestand terug zoals het was vóór die
+  wijziging, maar alleen als het intussen niet veranderde (in Obsidian, door
+  obsidian-git of een andere wijziging in de app). Anders zet ze niets terug
+  en zegt ze het. Alleen de laatste wijziging kan terug.
+
 - Wachten op een ander: in het detailpaneel van een taak zet je op wie je
   wacht. In `taken.md` komt dan `[wacht:: Voornaam]` vlak voor `[cat:: …]`;
   "Wacht niet meer" haalt het weg. Aan de tekst van de taak verandert niets.
@@ -127,7 +134,8 @@ alleen code: de gegevens blijven in de kluis.
   `<!-- Op JJJJ-MM-DD UU:MM weggehaald, eigen zeggen, via de app: <opmerking>`,
   dan "Wat er stond:" en het blok, ingesprongen. Een `-->` in de tekst wordt
   met andere streepjes geschreven, anders sluit het commentaar te vroeg. Er
-  is geen "Ongedaan maken"; wat er stond, blijft in het commentaar. Uit
+  is ook "Ongedaan maken" (zie hieronder); wat er stond, blijft anders in het
+  commentaar. Uit
   `taken.md` neemt `sessie` het commentaar mee naar de sessienotitie. Een
   nieuwe taak, afspraak of belofte komt na het laatste vinkje, boven zulke
   commentaren.

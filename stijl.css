@@ -517,3 +517,7 @@ div.nieuwformulier { display: flex; }
 /* Snelkeuzes boven een datumveld. */
 .snelkeuzes { display: flex; flex-wrap: wrap; gap: 6px; }
 .snelkeuzes .chip .zacht { font-size: 0.8em; }
+
+/* Een melding in een paneel, met "Ongedaan maken". Leeg neemt ze geen plaats. */
+.binnen-melding { margin: 0 0 10px; font-size: 0.9rem; color: var(--zacht); }
+.binnen-melding:empty { display: none; }

@@ -1493,6 +1493,7 @@ function toonVandaag() {
 function openDetail(index) {
   const i = stand.items[index];
   if (!i) return;
+  el("detail-melding").innerHTML = "";
   el("detail-cat").innerHTML = soortBadge(i);
   el("detail-titel").textContent = i.onderwerp;
   el("detail-datum").textContent = i.termijn ? `${korteDatum(i.termijn)} (${relatief(i.termijn)})` : "—";
@@ -1722,6 +1723,72 @@ async function draaiTerug() {
   }
 }
 
+// --- ongedaan maken na verplaatsen, bewerken en verwijderen -------------------------------
+//
+// De app onthoudt het bestand van vóór de laatste zulke wijziging. "Ongedaan
+// maken" zet die versie terug, maar alleen als het bestand intussen niet
+// veranderde: anders zou het werk van daarna verloren gaan.
+
+let terug = null; // { pad, voor, na, bericht }
+
+async function wijzigMetTerug(pad, sleutel, bericht, wijzig) {
+  let voor;
+  const na = await wijzigBestand(pad, sleutel, bericht, (inhoud) => {
+    voor = inhoud;
+    return wijzig(inhoud);
+  });
+  terug = { pad, voor, na, bericht };
+  return na;
+}
+
+// Ook in het detailpaneel en het venster Gedachte: die liggen over de melding
+// bovenaan, en op de gsm kun je die dan niet aantikken.
+function meldMetTerug(tekst) {
+  const html = `${ontsnap(tekst)} <button type="button" class="knop-link terugzetten">Ongedaan maken</button>`;
+  el("melding").classList.remove("fout");
+  el("melding").innerHTML = html;
+  el("detail-melding").innerHTML = el("detail").hidden ? "" : html;
+  el("gedachte-melding").innerHTML = el("gedachte").hidden ? "" : html;
+  if (!el("detail").hidden) el("detail").scrollTop = 0;
+  if (!el("gedachte").hidden) el("gedachte-melding").scrollIntoView({ block: "nearest" });
+}
+
+function wisBinnenMeldingen() {
+  el("detail-melding").innerHTML = "";
+  el("gedachte-melding").innerHTML = "";
+}
+
+// Zet het terug zoals het was. Geeft de fout als het bestand intussen veranderde.
+function zetTerug(inhoud, vorige) {
+  if (inhoud !== vorige.na) {
+    throw new Error(`${vorige.pad} veranderde intussen. Er is niets teruggezet; doe het in Obsidian.`);
+  }
+  return vorige.voor;
+}
+
+async function draaiWijzigingTerug() {
+  const vorige = terug;
+  const sleutel = leesSleutel();
+  if (!vorige || !sleutel) return;
+  terug = null;
+  wisBinnenMeldingen();
+  meld("Bezig met terugzetten…");
+  try {
+    await wijzigBestand(vorige.pad, sleutel, `Ongedaan gemaakt via de app: ${vorige.bericht}`,
+      (inhoud) => zetTerug(inhoud, vorige));
+    if (vorige.pad === GEDACHTEN) {
+      if (!el("gedachte").hidden) await toonGedachten();
+    } else {
+      vervangNa(vorige.pad, vorige.voor);
+      sluitDetail();
+      toon();
+    }
+    meld("Teruggezet zoals het was.");
+  } catch (fout) {
+    meld(fout.message, true);
+  }
+}
+
 function nu() {
   const d = new Date();
   return `${iso(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -1791,7 +1858,7 @@ async function bewaarVerplaatsing(index) {
   meld("Bezig met verplaatsen…");
   try {
     let resultaat;
-    const nieuw = await wijzigBestand(item.pad, sleutel, VERPLAATS_BERICHT[item.bron], (inhoud) => {
+    const nieuw = await wijzigMetTerug(item.pad, sleutel, VERPLAATS_BERICHT[item.bron], (inhoud) => {
       resultaat = verplaats(inhoud, item.eersteRegel, item.regelnummer, datum, nu(),
         verplaatsZin(item.termijn, datum, opmerking));
       return resultaat.tekst;
@@ -1800,7 +1867,7 @@ async function bewaarVerplaatsing(index) {
     el("verplaats-reden").value = "";
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
-    meld(`Verplaatst naar ${datumInZin(datum)}: ${item.onderwerp}.`);
+    meldMetTerug(`Verplaatst naar ${datumInZin(datum)}: ${item.onderwerp}.`);
   } catch (fout) {
     meld(fout.message, true);
   } finally {
@@ -1841,7 +1908,7 @@ async function bewaarBewerking(index) {
   try {
     let resultaat;
     const [bericht, klaar] = BEWERK_BERICHT[item.bron];
-    const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) => {
+    const nieuw = await wijzigMetTerug(item.pad, sleutel, bericht, (inhoud) => {
       resultaat = bewerkTaak(inhoud, item.eersteRegel, item.regelnummer, tekstAnders ? tekst : null,
         catAnders ? categorie : "", nu(), notitie, doorAnders ? doorNu : undefined);
       return resultaat.tekst;
@@ -1849,7 +1916,7 @@ async function bewaarBewerking(index) {
     vervangNa(item.pad, nieuw);
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
-    meld(klaar);
+    meldMetTerug(klaar);
   } catch (fout) {
     meld(fout.message, true);
   } finally {
@@ -1871,12 +1938,12 @@ async function bewaarVerwijdering(index) {
   try {
     const naam = SOORT_NAAM[item.bron];
     const bericht = `${naam[0].toUpperCase()}${naam.slice(1)} verwijderd via de app`;
-    const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) =>
+    const nieuw = await wijzigMetTerug(item.pad, sleutel, bericht, (inhoud) =>
       verwijderVinkje(inhoud, item.eersteRegel, item.regelnummer, nu(), opmerking, VERWIJDER_KOP[item.bron]));
     vervangNa(item.pad, nieuw);
     sluitDetail();
     toon();
-    meld(`Verwijderd: ${item.onderwerp}. Ze staat nog als commentaar in ${item.pad}.`);
+    meldMetTerug(`Verwijderd: ${item.onderwerp}. Ze staat nog als commentaar in ${item.pad}.`);
   } catch (fout) {
     meld(fout.message, true);
   } finally {
@@ -1933,14 +2000,14 @@ async function bewaarNotitieWeg(k, opmerking, knop) {
   meld("Bezig met verwijderen…");
   try {
     let resultaat;
-    const nieuw = await wijzigBestand(item.pad, sleutel, NOTITIE_WEG_BERICHT[item.bron], (inhoud) => {
+    const nieuw = await wijzigMetTerug(item.pad, sleutel, NOTITIE_WEG_BERICHT[item.bron], (inhoud) => {
       resultaat = verwijderNotitie(inhoud, item.eersteRegel, item.regelnummer, k, opmerking, nu());
       return resultaat.tekst;
     });
     vervangNa(item.pad, nieuw);
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
-    meld("Notitie verwijderd. Ze staat nog als commentaar in het bestand.");
+    meldMetTerug("Notitie verwijderd. Ze staat nog als commentaar in het bestand.");
   } catch (fout) {
     knop.disabled = false;
     meld(fout.message, true);
@@ -1956,14 +2023,14 @@ async function bewaarNotitieBewerking(k, nieuweTekst, knop) {
   meld("Bezig met bewaren…");
   try {
     let resultaat;
-    const nieuw = await wijzigBestand(item.pad, sleutel, NOTITIE_BEWERKT_BERICHT[item.bron], (inhoud) => {
+    const nieuw = await wijzigMetTerug(item.pad, sleutel, NOTITIE_BEWERKT_BERICHT[item.bron], (inhoud) => {
       resultaat = bewerkNotitie(inhoud, item.eersteRegel, item.regelnummer, k, nieuweTekst, nu());
       return resultaat.tekst;
     });
     vervangNa(item.pad, nieuw);
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
-    meld("Notitie bewerkt.");
+    meldMetTerug("Notitie bewerkt.");
   } catch (fout) {
     knop.disabled = false;
     meld(fout.message, true);
@@ -2534,10 +2601,10 @@ async function bewaarGedachteBewerking(vak) {
   knop.disabled = true;
   meld(weg ? "Bezig met verwijderen…" : "Bezig met bewaren…");
   try {
-    await wijzigBestand(GEDACHTEN, sleutel, weg ? "Gedachte verwijderd via de app" : "Gedachte bewerkt via de app",
+    await wijzigMetTerug(GEDACHTEN, sleutel, weg ? "Gedachte verwijderd via de app" : "Gedachte bewerkt via de app",
       (inhoud) => (weg ? verwijderGedachte(inhoud, k, g.moment, reden, nu())
         : bewerkGedachte(inhoud, k, g.moment, tekst, reden, nu())));
-    meld(weg ? `Gedachte van ${g.moment} verwijderd. Ze staat nog als commentaar in het bestand.`
+    meldMetTerug(weg ? `Gedachte van ${g.moment} verwijderd. Ze staat nog als commentaar in het bestand.`
       : `Gedachte van ${g.moment} bewerkt.`);
     await toonGedachten();
   } catch (fout) {
@@ -2635,6 +2702,7 @@ el("filters").addEventListener("change", (g) => {
 });
 
 document.addEventListener("click", (g) => {
+  if (g.target.closest(".terugzetten")) { draaiWijzigingTerug(); return; }
   const belofteBij = g.target.closest("[data-belofte-bij]");
   if (belofteBij) { openBelofte(belofteBij.dataset.belofteBij); return; }
   const inVoorbereiding = g.target.closest("#voorbereiding [data-item]");
