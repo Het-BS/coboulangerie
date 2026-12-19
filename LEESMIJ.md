@@ -181,7 +181,9 @@ alleen code: de gegevens blijven in de kluis.
   onder de kalender doet hetzelfde voor alles vanaf vandaag. Het uur komt uit
   de tekst ("om 14u", "10u30", "14:30", "van 10 tot 12 uur"), in de tijdzone
   van Brussel; zonder uur wordt het een afspraak voor de hele dag, zonder
-  einduur duurt ze een uur. Een afspraak houdt dezelfde UID zolang haar eerste
+  einduur duurt ze een uur. Er zit een herinnering in: een kwartier vooraf,
+  of om 8 uur 's ochtends bij een afspraak voor de hele dag
+  (`HERINNER_MINUTEN` en `HERINNER_UUR_HELE_DAG` in `app.js`). Een afspraak houdt dezelfde UID zolang haar eerste
   regel niet verandert, zodat ze opnieuw inlezen ze bijwerkt. Het gaat één
   richting op en niet vanzelf: een agenda die zichzelf bijwerkt, zou een
   openbaar adres met de afspraken nodig hebben, en de kluis is privé.

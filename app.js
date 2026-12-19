@@ -1672,6 +1672,9 @@ function icsUid(i) {
   return `${h.toString(36)}-${i.termijn}@cofour`;
 }
 
+const HERINNER_MINUTEN = 15;
+const HERINNER_UUR_HELE_DAG = 8;
+
 const ICS_TIJDZONE = [
   "BEGIN:VTIMEZONE", "TZID:Europe/Brussels",
   "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST",
@@ -1699,8 +1702,12 @@ function icsGebeurtenis(i, gemaakt) {
   }
   const beschrijving = [kaal(i.tekst), i.herkomst ? `Herkomst: ${kaal(i.herkomst)}` : "", `Uit ${i.pad} (Cofour)`]
     .filter(Boolean).join("\n");
+  // Een herinnering: een kwartier vooraf, of om 8 uur 's ochtends bij een
+  // afspraak voor de hele dag (8 uur na het begin van die dag).
+  const herinnering = ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsTekst(i.onderwerp)}`,
+    uur ? `TRIGGER:-PT${HERINNER_MINUTEN}M` : `TRIGGER:PT${HERINNER_UUR_HELE_DAG}H`, "END:VALARM"];
   return ["BEGIN:VEVENT", `UID:${icsUid(i)}`, `DTSTAMP:${gemaakt}`, ...wanneer,
-    `SUMMARY:${icsTekst(i.onderwerp)}`, `DESCRIPTION:${icsTekst(beschrijving)}`, "END:VEVENT"];
+    `SUMMARY:${icsTekst(i.onderwerp)}`, `DESCRIPTION:${icsTekst(beschrijving)}`, ...herinnering, "END:VEVENT"];
 }
 
 function maakIcs(afspraken, nu = new Date()) {

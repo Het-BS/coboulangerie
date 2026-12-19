@@ -407,6 +407,7 @@ test("maakIcs: met uur, hele dag, tekens en lange regels", () => {
   gelijk(r.includes("DTSTART;VALUE=DATE:20261231") && r.includes("DTEND;VALUE=DATE:20270101"), true, "hele dag");
   gelijk(r.every((l) => Buffer.byteLength(l) <= 75), true, "regels hoogstens 75 bytes");
   gelijk(r.some((l) => l.startsWith(" ")), true, "lange regel gevouwen");
+  gelijk(r.includes("TRIGGER:-PT15M") && r.includes("TRIGGER:PT8H"), true, "herinneringen");
   gelijk(ics.endsWith("END:VCALENDAR\r\n"), true);
 });
 
