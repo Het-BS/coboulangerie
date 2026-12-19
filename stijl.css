@@ -533,3 +533,8 @@ div.nieuwformulier { display: flex; }
 .detail-knoppen { display: flex; gap: 8px; flex-wrap: wrap; }
 .detail-knoppen:not(:has(> :not([hidden]))) { display: none; }
 .knop.knop-tweede.dringend { border-color: var(--te-laat); color: var(--te-laat); }
+
+/* Wat zonder bereik op het toestel wacht. */
+.wachtrij { font-size: 0.9rem; background: var(--vlak); border-left: 3px solid var(--vandaag); padding: 8px 10px; margin: 0 0 10px; border-radius: 4px; }
+.wachtrij .fout { color: var(--te-laat); margin-top: 4px; }
+.wachtrij .knop-link { font-size: inherit; }

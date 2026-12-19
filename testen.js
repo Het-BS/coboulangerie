@@ -445,6 +445,18 @@ test("regelsUitPatch: alleen wat erbij kwam, leesbaar", () => {
     ["Op x weggehaald, eigen zeggen, via de app: dubbel"]);
 });
 
+test("WACHT_BEWERKINGEN: dezelfde wijziging als meteen schrijven", () => {
+  const w = app("WACHT_BEWERKINGEN");
+  gelijk(w.taak(TAKEN, { tekst: "Nieuw", categorie: "BNS", termijn: "2026-12-30", datum: "2026-12-19", wacht: "" }),
+    app("voegTaakToe")(TAKEN, "Nieuw", "BNS", "2026-12-30", "2026-12-19").tekst);
+  const v = { eersteRegel: PRINTER, regelnummer: 12, datum: "2026-12-30", moment: "2026-12-19 08:00", notitie: "Verplaatst van a naar b: ziek" };
+  gelijk(w.verplaats(TAKEN, v), app("verplaats")(TAKEN, PRINTER, 12, "2026-12-30", "2026-12-19 08:00", "Verplaatst van a naar b: ziek").tekst);
+  // Intussen kwam er een taak bovenaan: de taak wordt op haar eerste regel teruggevonden.
+  const later = TAKEN.replace("## Open\n\n", "## Open\n\n- [ ] Iets ertussen [cat:: BNS] [due:: 2026-12-24]\n");
+  gelijk(w.notitie(later, { eersteRegel: PRINTER, regelnummer: 12, moment: "2026-12-19 08:00", tekst: "Offline geschreven" })
+    .includes(`${PRINTER}\n      - Notitie 2026-12-19 08:00, via de app: Offline geschreven`), true);
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

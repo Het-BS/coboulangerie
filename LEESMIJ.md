@@ -17,6 +17,14 @@ alleen code: de gegevens blijven in de kluis.
   deed (open beloftes zonder `[door:: ]` die nog niet hoger staan) en Wachten
   op een ander (taken met `[wacht:: ]` en beloftes met `[door:: ]` die nog
   niet hoger staan). Een tik opent het gewone detailpaneel.
+- Zonder bereik: een nieuwe taak, belofte of afspraak (ook via snel
+  invoeren), een notitie en een verplaatsing worden op het toestel bewaard als
+  er geen verbinding is. Bovenaan staat wat wacht. Zodra er weer bereik is (of
+  je de app opnieuw opent, of op "Nu proberen" tikt), schrijft de app ze weg,
+  in de volgorde waarin je ze intikte, telkens op een vers gelezen versie van
+  het bestand en met het tijdstip van toen. Lukt er een niet, bijvoorbeeld
+  omdat de taak intussen weg is, dan blijft ze staan met de reden, en kun je
+  ze weggooien. Afvinken, bewerken en verwijderen vragen nog altijd bereik.
 - Zoeken met "Zoeken" (het vergrootglas op de gsm) bovenaan: één veld over
   taken, afspraken, beloftes in `mensen/`, hun notities en de werklijst van
   BNS. Afgevinkte en weggehaalde dingen tellen mee: een `- [x]` die er nog

@@ -240,14 +240,26 @@ function koppen(sleutel) {
 // Leest het bestand vers, laat wijzig() de tekst aanpassen en schrijft het
 // terug op main. Is het intussen veranderd (iemand anders schreef, of
 // obsidian-git), dan één keer opnieuw vanaf de nieuwe versie.
+// fetch, maar een mislukte verbinding wordt een fout met .netwerk, zodat de
+// wachtrij ze herkent en ze niet verwart met een fout in de app.
+async function haal(url, opties) {
+  try {
+    return await fetch(url, opties);
+  } catch {
+    const fout = new Error("Geen verbinding met GitHub.");
+    fout.netwerk = true;
+    throw fout;
+  }
+}
+
 async function wijzigBestand(pad, sleutel, bericht, wijzig) {
   for (let poging = 0; poging < 2; poging++) {
-    const lees = await fetch(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
+    const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
     if (!lees.ok) throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
     const bestand = await lees.json();
     const nieuw = wijzig(vanBase64(bestand.content));
 
-    const schrijf = await fetch(apiUrl(pad), {
+    const schrijf = await haal(apiUrl(pad), {
       method: "PUT",
       headers: koppen(sleutel),
       body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), sha: bestand.sha, branch: KLUIS.tak }),
@@ -1978,6 +1990,7 @@ async function laad() {
     const tijd = new Date().toLocaleTimeString("nl-BE", { hour: "2-digit", minute: "2-digit" });
     meld(`Gelezen om ${tijd}.`);
     toon();
+    verwerkWachtrij();
   } catch (fout) {
     meld(fout.message, true);
   }
@@ -2036,6 +2049,96 @@ async function draaiTerug() {
   } catch (fout) {
     meld(fout.message, true);
   }
+}
+
+// --- werken zonder bereik ----------------------------------------------------------------------
+//
+// Een nieuwe taak, belofte of afspraak, een notitie en een verplaatsing kunnen
+// ook zonder bereik. De app bewaart dan wat er moet gebeuren op dit toestel,
+// niet het bestand: zodra er weer bereik is, voert ze het uit op een vers
+// gelezen versie, zoals altijd. Het tijdstip is dat van toen je het intikte.
+// Lukt er een niet, dan blijft ze staan met de reden.
+
+const WACHTRIJ_OPSLAG = "overzicht.wachtrij";
+
+const WACHT_BEWERKINGEN = {
+  taak: (inhoud, a) => voegTaakToe(inhoud, a.tekst, a.categorie, a.termijn, a.datum, a.wacht).tekst,
+  belofte: (inhoud, a) => voegBelofteToe(inhoud, a.regels),
+  afspraak: (inhoud, a) => voegAfspraakToe(inhoud, a.regels),
+  notitie: (inhoud, a) => voegNotitieToe(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.tekst).tekst,
+  verplaats: (inhoud, a) => verplaats(inhoud, a.eersteRegel, a.regelnummer, a.datum, a.moment, a.notitie).tekst,
+};
+
+function leesWachtrij() {
+  try { return JSON.parse(localStorage.getItem(WACHTRIJ_OPSLAG) || "[]"); } catch { return []; }
+}
+
+function bewaarWachtrij(rij) {
+  try { localStorage.setItem(WACHTRIJ_OPSLAG, JSON.stringify(rij)); return true; } catch { return false; }
+}
+
+// Probeert te schrijven; zonder bereik gaat het in de wachtrij. Geeft de nieuwe
+// tekst van het bestand, of null als het in de wachtrij staat.
+async function schrijfOfWacht(sleutel, opdracht) {
+  try {
+    return await wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
+      (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args));
+  } catch (fout) {
+    if (!fout.netwerk) throw fout;
+    const rij = leesWachtrij();
+    rij.push({ ...opdracht, id: `${Date.now()}-${rij.length}` });
+    if (!bewaarWachtrij(rij)) throw new Error("Geen bereik, en deze browser laat niet toe dat het op het toestel bewaard wordt.");
+    toonWachtrij();
+    return null;
+  }
+}
+
+let wachtrijBezig = false;
+
+// Schrijft weg wat wacht, in de volgorde waarin het ingetikt werd. Stopt bij
+// een netwerkfout; een andere fout blijft bij de opdracht staan.
+async function verwerkWachtrij() {
+  const sleutel = leesSleutel();
+  if (wachtrijBezig || !sleutel) return;
+  const open = leesWachtrij().filter((o) => !o.fout);
+  if (!open.length) { toonWachtrij(); return; }
+  wachtrijBezig = true;
+  let gelukt = 0;
+  try {
+    for (const opdracht of open) {
+      try {
+        const nieuw = await wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
+          (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args));
+        bewaarWachtrij(leesWachtrij().filter((o) => o.id !== opdracht.id));
+        if (stand.items.length) vervangNa(opdracht.pad, nieuw);
+        gelukt++;
+      } catch (fout) {
+        if (fout.netwerk) break;
+        bewaarWachtrij(leesWachtrij().map((o) => (o.id === opdracht.id ? { ...o, fout: fout.message } : o)));
+      }
+    }
+  } finally {
+    wachtrijBezig = false;
+  }
+  if (gelukt && stand.items.length) toon();
+  if (gelukt) meld(gelukt === 1 ? "Wat zonder bereik wachtte, is weggeschreven." : `${gelukt} dingen die zonder bereik wachtten, zijn weggeschreven.`);
+  toonWachtrij();
+}
+
+function toonWachtrij() {
+  const rij = leesWachtrij();
+  const wacht = rij.filter((o) => !o.fout);
+  const mis = rij.filter((o) => o.fout);
+  const vak = el("wachtrij");
+  vak.hidden = !rij.length;
+  vak.innerHTML = (wacht.length ? `<div>${wacht.length === 1 ? "Eén wijziging wacht" : `${wacht.length} wijzigingen wachten`} op bereik: ` +
+      `${wacht.map((o) => ontsnap(o.beschrijving)).join("; ")}. <button type="button" class="knop-link" data-wachtrij-nu>Nu proberen</button></div>` : "") +
+    mis.map((o) => `<div class="fout">Lukte niet: ${ontsnap(o.beschrijving)} (${ontsnap(o.fout)}) ` +
+      `<button type="button" class="knop-link" data-wachtrij-weg="${ontsnap(o.id)}">Weggooien</button></div>`).join("");
+}
+
+function meldWacht(wat) {
+  meld(`Geen bereik: ${wat} staat op dit toestel en wordt weggeschreven zodra er bereik is.`);
 }
 
 // --- ongedaan maken na verplaatsen, bewerken en verwijderen -------------------------------
@@ -2123,15 +2226,15 @@ async function bewaarNotitie(index) {
   el("notitieknop").disabled = true;
   meld("Bezig met bewaren…");
   try {
-    let resultaat;
-    const nieuw = await wijzigBestand(item.pad, sleutel, NOTITIE_BERICHT[item.bron], (inhoud) => {
-      resultaat = voegNotitieToe(inhoud, item.eersteRegel, item.regelnummer, nu(), tekst);
-      return resultaat.tekst;
-    });
-    vervangNa(item.pad, nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, moment: nu(), tekst };
+    const nieuw = await schrijfOfWacht(sleutel, { soort: "notitie", pad: item.pad, bericht: NOTITIE_BERICHT[item.bron],
+      args, beschrijving: `notitie bij "${item.onderwerp}": "${tekst.replace(/\s+/g, " ").trim()}"` });
     el("notitieveld").value = "";
+    if (nieuw === null) { meldWacht("de notitie"); return; }
+    vervangNa(item.pad, nieuw);
     toon();
-    openDetail(zoekItem(item.pad, resultaat.regelnummer));
+    // Een notitie verandert de eerste regel niet: daarop terugvinden.
+    openDetail(stand.items.findIndex((i) => i.pad === item.pad && i.eersteRegel === item.eersteRegel));
     meld("Notitie bewaard.");
   } catch (fout) {
     meld(fout.message, true);
@@ -2173,11 +2276,22 @@ async function bewaarVerplaatsing(index) {
   meld("Bezig met verplaatsen…");
   try {
     let resultaat;
-    const nieuw = await wijzigMetTerug(item.pad, sleutel, VERPLAATS_BERICHT[item.bron], (inhoud) => {
-      resultaat = verplaats(inhoud, item.eersteRegel, item.regelnummer, datum, nu(),
-        verplaatsZin(item.termijn, datum, opmerking));
-      return resultaat.tekst;
-    });
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, datum, moment: nu(),
+      notitie: verplaatsZin(item.termijn, datum, opmerking) };
+    let nieuw;
+    try {
+      nieuw = await wijzigMetTerug(item.pad, sleutel, VERPLAATS_BERICHT[item.bron], (inhoud) => {
+        resultaat = verplaats(inhoud, args.eersteRegel, args.regelnummer, args.datum, args.moment, args.notitie);
+        return resultaat.tekst;
+      });
+    } catch (fout) {
+      if (!fout.netwerk) throw fout;
+      await schrijfOfWacht(sleutel, { soort: "verplaats", pad: item.pad, bericht: VERPLAATS_BERICHT[item.bron],
+        args, beschrijving: `"${item.onderwerp}" naar ${korteDatum(datum)}` });
+      el("verplaats-reden").value = "";
+      meldWacht("de verplaatsing");
+      return;
+    }
     vervangNa(item.pad, nieuw);
     el("verplaats-reden").value = "";
     toon();
@@ -2432,8 +2546,9 @@ async function schrijfBelofte({ bestand, tekst, vanAnder, termijn }) {
     [vanAnder && `[door:: ${schoneNaam(p.voornaam)}]`, termijn && `[due:: ${termijn}]`]);
   meld("Bezig met bewaren…");
   try {
-    const nieuw = await wijzigBestand(`mensen/${bestand}.md`, sleutel, "Belofte toegevoegd via de app",
-      (inhoud) => voegBelofteToe(inhoud, regels));
+    const nieuw = await schrijfOfWacht(sleutel, { soort: "belofte", pad: `mensen/${bestand}.md`,
+      bericht: "Belofte toegevoegd via de app", args: { regels }, beschrijving: `belofte bij ${p.voornaam}` });
+    if (nieuw === null) { meldWacht("de belofte"); return true; }
     vervangBeloftes(bestand, nieuw);
     toon();
     meld(`Belofte bij ${p.titel} bewaard${vanAnder ? `, door ${p.voornaam}` : ", van jou"}.`);
@@ -2494,8 +2609,9 @@ async function schrijfAfspraak({ tekst, datum, bestand }) {
   const regels = vinkjeRegels(afspraakTekst(tekst, bestand), iso(vandaag()), [`[due:: ${datum}]`]);
   meld("Bezig met bewaren…");
   try {
-    const nieuw = await wijzigBestand("agenda.md", sleutel, "Afspraak toegevoegd via de app",
-      (inhoud) => voegAfspraakToe(inhoud, regels));
+    const nieuw = await schrijfOfWacht(sleutel, { soort: "afspraak", pad: "agenda.md",
+      bericht: "Afspraak toegevoegd via de app", args: { regels }, beschrijving: `afspraak op ${korteDatum(datum)}` });
+    if (nieuw === null) { meldWacht("de afspraak"); return true; }
     vervangAfspraken(nieuw);
     stand.gekozenDag = datum;
     const d = vanISO(datum);
@@ -2554,14 +2670,12 @@ async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht }) {
   if (!sleutel || !volledig({ tekst, categorie, termijn })) return null;
   meld("Bezig met toevoegen…");
   try {
-    let resultaat;
-    const nieuw = await wijzigBestand("taken.md", sleutel, "Taak toegevoegd via de app", (inhoud) => {
-      resultaat = voegTaakToe(inhoud, tekst, categorie, termijn, iso(vandaag()), schoneNaam(wacht || ""));
-      return resultaat.tekst;
-    });
+    const args = { tekst, categorie, termijn, datum: iso(vandaag()), wacht: schoneNaam(wacht || "") };
+    const nieuw = await schrijfOfWacht(sleutel, { soort: "taak", pad: "taken.md", bericht: "Taak toegevoegd via de app",
+      args, beschrijving: `nieuwe taak "${onderwerpVan(tekst)}"` });
+    if (nieuw === null) { meldWacht("de nieuwe taak"); return onderwerpVan(tekst); }
     vervangTaken(nieuw);
-    const index = zoekTaak(resultaat.regelnummer);
-    const onderwerp = index >= 0 ? stand.items[index].onderwerp : "nieuwe taak";
+    const onderwerp = onderwerpVan(tekst.replace(/\s+/g, " ").trim());
     toon();
     meld(`Toegevoegd: ${onderwerp}.`);
     return onderwerp;
@@ -3398,6 +3512,13 @@ el("terugblik-inhoud").addEventListener("toggle", (g) => {
   if (g.target.open && g.target.dataset.terugblik) toonTerugblikSoort(g.target.dataset.terugblik);
 }, true);
 el("gedachte-open").addEventListener("click", openGedachte);
+el("wachtrij").addEventListener("click", (g) => {
+  if (g.target.closest("[data-wachtrij-nu]")) { verwerkWachtrij(); return; }
+  const weg = g.target.closest("[data-wachtrij-weg]");
+  if (weg) { bewaarWachtrij(leesWachtrij().filter((o) => o.id !== weg.dataset.wachtrijWeg)); toonWachtrij(); }
+});
+window.addEventListener("online", verwerkWachtrij);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") verwerkWachtrij(); });
 el("zoek-open").addEventListener("click", () => {
   if (location.hash !== "#zoeken") location.hash = "#zoeken";
   setTimeout(() => el("zoekveld").focus(), 0);
