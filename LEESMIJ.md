@@ -26,13 +26,19 @@ alleen code: de gegevens blijven in de kluis.
   sleutel toont ze de kopie niet. "Sleutel vergeten op dit toestel" wist ook
   de kopie.
 - Zonder bereik: een nieuwe taak, belofte of afspraak (ook via snel
-  invoeren), een notitie en een verplaatsing worden op het toestel bewaard als
-  er geen verbinding is. Bovenaan staat wat wacht. Zodra er weer bereik is (of
+  invoeren), een notitie, een verplaatsing en afvinken worden op het toestel
+  bewaard als er geen verbinding is. Bovenaan staat wat wacht. In de lijsten,
+  de kalender en het detailpaneel staat het er meteen bij, met het label
+  "wacht op bereik"; wat afgevinkt is, verdwijnt meteen. Ook als je de app
+  zonder bereik opnieuw opent, liggen de wachtende wijzigingen op de bewaarde
+  kopie. Een herhalende taak die zo afgevinkt wordt, komt er meteen opnieuw
+  bij, met de volgende einddatum. Afvinken terugdraaien kan dan alleen door
+  het in de balk bovenaan weg te gooien. Zodra er weer bereik is (of
   je de app opnieuw opent, of op "Nu proberen" tikt), schrijft de app ze weg,
   in de volgorde waarin je ze intikte, telkens op een vers gelezen versie van
   het bestand en met het tijdstip van toen. Lukt er een niet, bijvoorbeeld
   omdat de taak intussen weg is, dan blijft ze staan met de reden, en kun je
-  ze weggooien. Afvinken, bewerken en verwijderen vragen nog altijd bereik.
+  ze weggooien. Bewerken en verwijderen vragen nog altijd bereik.
 - Zoeken met "Zoeken" (het vergrootglas op de gsm) bovenaan: één veld over
   taken, afspraken, beloftes in `mensen/`, hun notities en de werklijst van
   BNS. Afgevinkte en weggehaalde dingen tellen mee: een `- [x]` die er nog

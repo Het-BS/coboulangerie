@@ -622,6 +622,59 @@ test("isVoorbij: gisteren, vandaag na het uur, niet te lang geleden", () => {
     v(a("2026-12-19", "van 9 tot 11 uur"), om(11)), v(a("2026-12-19", "voormiddag"), om(23))], [false, true, true, false]);
 });
 
+// --- wat zonder bereik wacht ----------------------------------------------------------------
+
+// Een wachtrij in een nagebootste opslag, voor de duur van één test.
+function metWachtrijOpslag(rij, doe) {
+  const opslag = new Map([["overzicht.wachtrij", JSON.stringify(rij)]]);
+  const oud = context.localStorage;
+  context.localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, String(v)), removeItem: (k) => opslag.delete(k) };
+  try { return doe(opslag); } finally { context.localStorage = oud; }
+}
+
+test("wachtrij: de WACHT_OPSLAG heet zoals de test denkt", () => {
+  gelijk(app("WACHTRIJ_OPSLAG"), "overzicht.wachtrij");
+});
+
+test("vervangNa: wat wacht, staat in de lijsten met opToestel, de kluis zelf niet", () => {
+  const stand = app("stand");
+  stand.mensen = new Set(); stand.items = []; stand.echt = new Map(); stand.bronnen = new Map();
+  const taak = { soort: "taak", pad: "taken.md", args: { tekst: "Kabel kopen", categorie: "Persoonlijk", termijn: "2026-12-22", datum: "2026-12-19", wacht: "", elke: "" } };
+  const af = { soort: "afvinken", pad: "taken.md", args: { eersteRegel: PRINTER, regelnummer: 12, datum: "2026-12-19" } };
+  const kapot = { soort: "afvinken", pad: "taken.md", args: { eersteRegel: "- [ ] Bestaat niet", regelnummer: 3, datum: "2026-12-19" } };
+  const mislukt = { ...taak, args: { ...taak.args, tekst: "Mislukt" }, fout: "staat niet meer zo" };
+  metWachtrijOpslag([taak, af, kapot, mislukt], () => {
+    app("vervangNa")("taken.md", TAKEN);
+    const items = stand.items.filter((i) => i.bron === "taak");
+    gelijk(items.map((i) => [i.onderwerp.slice(0, 11), Boolean(i.af), Boolean(i.opToestel)]),
+      [["Leverancier", false, false], ["Printer nak", true, true], ["Kabel kopen", false, true]]);
+    gelijk(stand.echt.get("taken.md"), TAKEN, "echt blijft wat GitHub heeft");
+    gelijk(stand.bronnen.get("taken.md").includes("Kabel kopen"), true, "zoeken vindt het wel");
+  });
+  metWachtrijOpslag([], () => {
+    app("vervangNa")("taken.md", TAKEN);
+    gelijk(stand.items.filter((i) => i.opToestel).length, 0, "weggeschreven of weggegooid: geen label meer");
+  });
+});
+
+test("afvinken in de wachtrij: gewoon, en herhalend met de volgende", () => {
+  const W = app("WACHT_BEWERKINGEN");
+  const t = W.afvinken(TAKEN, { eersteRegel: PRINTER, regelnummer: 12, datum: "2026-12-19" });
+  gelijk(t.split("\n")[11], PRINTER.replace("- [ ]", "- [x]").replace("[cat::", "✅ 2026-12-19 [cat::"));
+  const afspraak = "- [ ] Om 14u overleg — 2026-12-17, eigen zeggen [due:: 2026-12-22]";
+  gelijk(W.afvinken(regels("## Wat eraan komt", "", afspraak, ""), { eersteRegel: afspraak, regelnummer: 3, datum: "2026-12-19", zonderCategorie: true })
+    .split("\n")[2], "- [x] Om 14u overleg — 2026-12-17, eigen zeggen ✅ 2026-12-19 [due:: 2026-12-22]");
+  const stand = app("stand");
+  stand.mensen = new Set();
+  const md = TAKEN.replace("[cat:: BNS]", "[elke:: week] [cat:: BNS]");
+  const item = app("leesLijst")(md, "taak", stand.mensen).find((i) => i.elke);
+  const deel = JSON.parse(JSON.stringify({ eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, elke: item.elke,
+    termijn: item.termijn, tekst: item.tekst, categorie: item.categorie, wacht: item.wacht }));
+  const h = W.herhalen(md, { item: deel, datum: "2026-12-19" });
+  gelijk(h, app("vinkAfEnHerhaal")(md, item, "2026-12-19").tekst, "zelfde als met bereik");
+  gelijk(h.includes("[due:: 2026-12-30]"), true);
+});
+
 // --- de kopie om zonder bereik te openen ---------------------------------------------------
 
 test("bewaarKopie en leesKopie: wat gelezen werd, met het moment; vergeetSleutel wist het", () => {

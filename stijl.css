@@ -459,6 +459,7 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 
 .stilregel { font-size: 0.8rem; color: var(--zacht); font-style: italic; margin-top: 2px; }
 .daglijst .stil, .velden .stil { font-style: italic; }
+.op-toestel { color: var(--accent); background: var(--accent-zacht); border-radius: 4px; padding: 0 5px; font-style: normal; font-size: 0.8rem; white-space: nowrap; }
 @media (max-width: 720px) {
   .tegel.stil { grid-column: 1 / -1; }
 }
