@@ -775,7 +775,7 @@ test("wanneerGelezen: vandaag, gisteren of de dag", () => {
 // inhoud en sha, schrijven lukt alleen met de sha van de laatste versie.
 // `tussendoor` laat zoveel keer iemand anders vlak voor het schrijven iets
 // wijzigen; `status` laat elk schrijven met die code mislukken.
-function nepGitHub(bestanden, { tussendoor = 0, status = null } = {}) {
+function nepGitHub(bestanden, { tussendoor = 0, status = null, antwoordWeg = 0 } = {}) {
   const kluis = new Map(Object.entries(bestanden).map(([pad, inhoud]) => [pad, { inhoud, sha: "sha0" }]));
   const log = { gelezen: 0, geschreven: 0, berichten: [] };
   let versie = 0;
@@ -800,9 +800,12 @@ function nepGitHub(bestanden, { tussendoor = 0, status = null } = {}) {
     log.geschreven++;
     log.berichten.push(lijf.message);
     kluis.set(pad, { inhoud: Buffer.from(lijf.content, "base64").toString("utf8"), sha: `sha${++versie}` });
+    // Het schrijven lukte, maar het antwoord gaat onderweg verloren.
+    if (antwoordWeg > 0) { antwoordWeg--; throw new TypeError("Failed to fetch"); }
     return antwoord(200, {});
   };
-  return { kluis: (pad) => kluis.get(pad)?.inhoud, log };
+  const zet = (pad, inhoud) => kluis.set(pad, { inhoud, sha: `sha${++versie}` });
+  return { kluis: (pad) => kluis.get(pad)?.inhoud, log, zet };
 }
 
 const plus = (regel) => (inhoud) => `${inhoud}${regel}\n`;
@@ -860,6 +863,90 @@ testWacht("schrijfGedachte: begint het bestand met de kop als het er nog niet is
   await app("schrijfGedachte")("s", new (vm.runInContext("Date", context))(2026, 11, 19, 9, 5), "Eerste gedachte");
   const inhoud = gh.kluis("inbox/gedachten.md");
   gelijk([inhoud.startsWith(app("GEDACHTEN_KOP").replace(/\s*$/, "")), inhoud.endsWith("## 2026-12-19 09:05\n\nEerste gedachte\n")], [true, true]);
+});
+
+testWacht("onzeker: viel het antwoord weg, dan niet een tweede keer schrijven", async () => {
+  const W = app("wijzigBestand");
+  // Het kwam aan: bij het opnieuw proberen staat de nieuwe tekst er al.
+  let gh = nepGitHub({ "taken.md": "## Open\n" }, { antwoordWeg: 1 });
+  let fout;
+  try { await W("taken.md", "s", "x", plus("- [ ] Iets")); } catch (f) { fout = f; }
+  gelijk([fout.netwerk, Boolean(fout.onzeker), fout.onzeker.sha], [true, true, "sha0"]);
+  await W("taken.md", "s", "x", plus("- [ ] Iets"), { onzeker: fout.onzeker });
+  gelijk([gh.kluis("taken.md"), gh.log.geschreven], ["## Open\n- [ ] Iets\n", 1], "één keer");
+  // Het kwam niet aan: de sha is nog dezelfde, dus gewoon schrijven.
+  gh = nepGitHub({ "taken.md": "## Open\n" });
+  await W("taken.md", "s", "x", plus("- [ ] Iets"), { onzeker: { sha: "sha0", afdruk: "?" } });
+  gelijk(gh.kluis("taken.md"), "## Open\n- [ ] Iets\n");
+  // Het kwam aan en daarna schreef een ander: niet raden, maar zeggen.
+  gh = nepGitHub({ "taken.md": "## Open\n" }, { antwoordWeg: 1 });
+  try { await W("taken.md", "s", "x", plus("- [ ] Iets")); } catch (f) { fout = f; }
+  gh.zet("taken.md", "## Open\n- [ ] Iets\n- [ ] Van een ander\n");
+  await gooitWacht(() => W("taken.md", "s", "x", plus("- [ ] Iets"), { onzeker: fout.onzeker }), "Niet zeker");
+  gelijk(gh.kluis("taken.md"), "## Open\n- [ ] Iets\n- [ ] Van een ander\n", "niets dubbel");
+});
+
+testWacht("wachtrij: wat wacht voor een bestand, gaat voor; een verloren antwoord wordt onthouden", async () => {
+  const opslag = new Map([["overzicht.sleutel", "s"]]);
+  const oud = context.localStorage;
+  context.localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, String(v)), removeItem: (k) => opslag.delete(k) };
+  try {
+    const stand = app("stand");
+    stand.mensen = new Set(); stand.items = []; stand.echt = new Map(); stand.bronnen = new Map();
+    const taak = (tekst) => ({ soort: "taak", pad: "taken.md", bericht: "Taak toegevoegd via de app", beschrijving: tekst,
+      args: { tekst, categorie: "Persoonlijk", termijn: "2026-12-22", datum: "2026-12-19", wacht: "", elke: "" } });
+    // Zonder bereik in de rij; dan met bereik iets nieuws voor hetzelfde bestand: dat schuift aan.
+    context.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+    gelijk(await app("schrijfOfWacht")("s", taak("Eerste")), null);
+    const gh = nepGitHub({ "taken.md": "## Open\n" });
+    gelijk(await app("schrijfOfWacht")("s", taak("Tweede")), null, "schuift aan in plaats van voor te steken");
+    const klaar = async () => { for (let i = 0; i < 1000 && app("wachtrijBezig"); i++) await new Promise((k) => setImmediate(k)); };
+    await klaar();
+    await app("verwerkWachtrij")();
+    const t = gh.kluis("taken.md");
+    gelijk([t.indexOf("Eerste") > 0, t.indexOf("Eerste") < t.indexOf("Tweede"), JSON.parse(opslag.get("overzicht.wachtrij")).length],
+      [true, true, 0]);
+    // Een verloren antwoord in de rij: daarna niet dubbel.
+    const gh2 = nepGitHub({ "taken.md": "## Open\n" }, { antwoordWeg: 1 });
+    gelijk(await app("schrijfOfWacht")("s", taak("Derde")), null);
+    gelijk(Boolean(JSON.parse(opslag.get("overzicht.wachtrij"))[0].onzeker), true, "onzeker gaat mee in de rij");
+    await app("verwerkWachtrij")();
+    gelijk([gh2.kluis("taken.md").split("Derde").length - 1, gh2.log.geschreven], [1, 1]);
+  } finally {
+    context.localStorage = oud;
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
+test("notitie weg of bewerken: herkent de notitie, ook als ze verschoof", () => {
+  const herken = { moment: "2026-12-17 11:30", eerste: "Teruggebeld," };
+  // Notitie 0 is intussen al weg: volgnummer 1 bestaat niet meer, maar ze wordt gevonden op 0.
+  const zonderEerste = app("verwijderNotitie")(TAKEN, LEVERANCIER, 5, 0, "Dubbel", "2026-12-19 10:00").tekst;
+  const r = app("verwijderNotitie")(zonderEerste, LEVERANCIER, 5, 1, "Weg", "2026-12-19 10:05", herken).tekst;
+  gelijk(r.includes("Notitie 2026-12-17 11:30 weggehaald"), true);
+  // Volgnummer 0 is nu een andere notitie dan bedoeld: niet die weghalen.
+  gooit(() => app("verwijderNotitie")(r, LEVERANCIER, 5, 0, "Weg", "2026-12-19 10:06", herken), "staat niet meer zo");
+  gelijk(app("bewerkNotitie")(TAKEN, LEVERANCIER, 5, 0, "Nieuw", "2026-12-19 10:00", herken).tekst.includes("Was: Teruggebeld, / hij stuurt ze maandag"), true,
+    "volgnummer 0 klopt niet, de herkende notitie wordt bewerkt");
+});
+
+testWacht("geen toegang: 404 en 403 weigeren, behalve te veel aanvragen", async () => {
+  const antwoord = (status, kop = {}) => async () => ({ ok: false, status, headers: { get: (n) => kop[n] ?? null } });
+  for (const [status, kop, verwacht] of [[404, {}, true], [403, {}, true], [403, { "x-ratelimit-remaining": "0" }, false]]) {
+    context.fetch = antwoord(status, kop);
+    let fout;
+    try { await app("vraagGitHub")("taken.md", "s"); } catch (f) { fout = f; }
+    gelijk(Boolean(fout.toegang), verwacht, `${status} ${JSON.stringify(kop)}`);
+  }
+  context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+});
+
+test("vergeetSleutel: ook de wachtrij en het klad van een gedachte", () => {
+  const opslag = new Map([["overzicht.sleutel", "s"], ["overzicht.wachtrij", "[{}]"], ["overzicht.gedachte", "half"], ["overzicht.kopie", "{}"]]);
+  const oud = context.localStorage;
+  context.localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, String(v)), removeItem: (k) => opslag.delete(k) };
+  try { app("vergeetSleutel")(); } finally { context.localStorage = oud; }
+  gelijk([...opslag.keys()], []);
 });
 
 // --- uitslag ---------------------------------------------------------------------------------

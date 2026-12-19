@@ -22,9 +22,13 @@ alleen code: de gegevens blijven in de kluis.
   met bovenaan in het rood wanneer ze gelezen werd ("Geen bereik. Dit is wat
   gisteren om 21:04 gelezen werd."). Komt het bereik terug, of open je de app
   opnieuw, dan leest ze vers en schrijft ze weg wat wacht. Bij slecht bereik
-  wacht de pagina hoogstens vier seconden op het net. Bij een geweigerde
-  sleutel toont ze de kopie niet. "Sleutel vergeten op dit toestel" wist ook
-  de kopie.
+  wacht de pagina hoogstens vier seconden op het net. Weigert GitHub de
+  sleutel of de toegang tot de kluis (401, 403 of 404, behalve bij te veel
+  aanvragen), dan toont ze de kopie niet en wist ze die, zodat een sleutel
+  intrekken ook de kopie op een verloren gsm onbruikbaar maakt. "Sleutel
+  vergeten op dit toestel" wist de sleutel, de vervaldatum, de kopie, wat nog
+  wacht en het klad van een gedachte; wacht er nog iets, dan vraagt de app
+  eerst of dat verloren mag gaan.
 - Zonder bereik: een nieuwe taak, belofte, afspraak of vraag (ook via snel
   invoeren), een notitie, een verplaatsing, afvinken, bewerken, verwijderen,
   een notitie bewerken of verwijderen, wachten op een ander, koppelen aan een
@@ -40,7 +44,20 @@ alleen code: de gegevens blijven in de kluis.
   in de volgorde waarin je ze intikte, telkens op een vers gelezen versie van
   het bestand en met het tijdstip van toen. Lukt er een niet, bijvoorbeeld
   omdat de taak intussen weg is, dan blijft ze staan met de reden, en kun je
-  ze weggooien. Wat nog altijd bereik vraagt: "Ongedaan maken", gedachten
+  ze weggooien.
+
+  Wacht er al iets voor een bestand, dan komt een nieuwe wijziging aan dat
+  bestand erachter in de rij, ook als er net weer bereik is, en schrijft de
+  app de rij meteen weg. Zo steekt niets voor op een wijziging die er nog
+  niet in staat. Valt de verbinding weg tijdens het schrijven zelf, dan weet
+  de app niet of GitHub het nog kreeg. Bij het opnieuw proberen kijkt ze het
+  na: staat het bestand nog zoals toen, dan schrijft ze; staat haar tekst er
+  al, dan schrijft ze niets meer; en veranderde het intussen ook door iets
+  anders, dan zegt ze dat je het moet nakijken, in plaats van het misschien
+  een tweede keer te doen. Een notitie bewerken of weghalen zoekt de notitie
+  op haar datum en eerste regel, niet alleen op haar plaats.
+
+  Wat nog altijd bereik vraagt: "Ongedaan maken", gedachten
   (vastleggen bewaart ze wel als klad op het toestel), een notitie voor iemand
   nieuw, twijfels oplossen, en wat de app pas leest als je erom vraagt
   (zoeken in `sessies/`, de terugblik, de voorbereiding uit het dagboek).
@@ -359,7 +376,7 @@ intrekken zonder de andere te raken.
    "plak ze hier" voor de nieuwe. Onderaan de app staat de datum, met
    "Wijzigen" (of "Invullen" voor een sleutel van vroeger) en "Nieuwe sleutel
    plakken". Een nieuwe sleutel plakken houdt de kopie en wat wacht; alleen
-   "Sleutel vergeten" wist alles. Geeft GitHub de vervaldatum zelf mee in zijn
+   "Sleutel vergeten" wist alles (zie "Openen zonder bereik"). Geeft GitHub de vervaldatum zelf mee in zijn
    antwoorden en mag de browser die lezen, dan vult de app ze zelf in en wint
    die van GitHub. De drempel is `VERVAL_WAARSCHUW` in `app.js`.
 

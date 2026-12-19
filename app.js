@@ -134,6 +134,8 @@ function vergeetSleutel() {
     localStorage.removeItem(SLEUTEL_OPSLAG);
     localStorage.removeItem(VERVAL_OPSLAG);
     localStorage.removeItem(KOPIE_OPSLAG);
+    localStorage.removeItem(WACHTRIJ_OPSLAG);
+    localStorage.removeItem(GEDACHTE_KLAD);
   } catch {
     // niets aan te doen
   }
@@ -214,6 +216,10 @@ function bewaarKopie(gelezen, moment) {
   }
 }
 
+function wisKopie() {
+  try { localStorage.removeItem(KOPIE_OPSLAG); } catch { /* niets aan te doen */ }
+}
+
 function leesKopie() {
   try {
     const kopie = JSON.parse(localStorage.getItem(KOPIE_OPSLAG) || "null");
@@ -254,9 +260,12 @@ async function vraagGitHub(pad, sleutel, soort) {
     throw fout;
   }
   if (antwoord.status === 403 || antwoord.status === 404) {
-    throw new Error(
+    const fout = new Error(
       `Geen toegang tot ${pad}. Heeft de sleutel toegang tot de inhoud van ${KLUIS.repo}?`
     );
+    // Een 403 kan ook "te veel aanvragen" zijn; dat is geen geweigerde toegang.
+    fout.toegang = antwoord.status === 404 || antwoord.headers.get("x-ratelimit-remaining") !== "0";
+    throw fout;
   }
   if (!antwoord.ok) {
     throw new Error(`GitHub antwoordde met ${antwoord.status}.`);
@@ -274,7 +283,7 @@ async function leesAlles(sleutel) {
     return await leesAllesInEens(sleutel);
   } catch (fout) {
     // Geen bereik: de oude weg zou alleen langer op hetzelfde wachten.
-    if (fout.sleutel || fout.netwerk) throw fout;
+    if (fout.sleutel || fout.toegang || fout.netwerk) throw fout;
     return leesAllesLos(sleutel);
   }
 }
@@ -394,6 +403,17 @@ async function haal(url, opties) {
 
 const SCHRIJF_POGINGEN = 3;
 
+// Een korte vingerafdruk van een tekst (FNV-1a, met de lengte erbij), om na te
+// gaan of een bestand nog precies is wat de app schreef.
+function vingerafdruk(tekst) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < tekst.length; i++) {
+    h ^= tekst.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${tekst.length}-${h.toString(16)}`;
+}
+
 // Alle schrijfwerk in de kluis gaat hierdoor. Leest het bestand vers van main,
 // laat wijzig() de tekst aanpassen en schrijft het terug met de sha van die
 // versie. Veranderde het intussen (in Obsidian, door obsidian-git of een
@@ -403,7 +423,15 @@ const SCHRIJF_POGINGEN = 3;
 // Bestaat het bestand niet, dan is dat een fout, tenzij er `alsNieuw` is: dan
 // krijgt wijzig() die tekst om mee te beginnen. Met `alleenNieuw` mag het
 // bestand nog niet bestaan; een bestaand bestand wordt nooit overschreven.
-async function wijzigBestand(pad, sleutel, bericht, wijzig, { alsNieuw = null, alleenNieuw = false } = {}) {
+//
+// Valt de verbinding weg tijdens het schrijven zelf, dan weet de app niet of
+// GitHub het nog kreeg. De fout krijgt dan `onzeker`: de sha waarop geschreven
+// werd en een vingerafdruk van de nieuwe tekst. Wie het later opnieuw probeert,
+// geeft dat mee: staat het bestand nog op die sha, dan kwam het niet aan en
+// gaat het gewoon; staat de nieuwe tekst er al, dan kwam het wel aan en wordt er
+// niets meer geschreven; en anders zegt de app het, in plaats van het een
+// tweede keer te doen.
+async function wijzigBestand(pad, sleutel, bericht, wijzig, { alsNieuw = null, alleenNieuw = false, onzeker = null } = {}) {
   if (alleenNieuw && alsNieuw === null) alsNieuw = "";
   for (let poging = 1; poging <= SCHRIJF_POGINGEN; poging++) {
     const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
@@ -419,13 +447,25 @@ async function wijzigBestand(pad, sleutel, bericht, wijzig, { alsNieuw = null, a
     } else if (lees.status !== 404 || alsNieuw === null) {
       throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
     }
+    if (onzeker && sha !== onzeker.sha) {
+      if (vingerafdruk(inhoud) === onzeker.afdruk) return inhoud;
+      throw new Error(`Niet zeker of dit al in ${pad} staat: de verbinding viel weg tijdens het schrijven, ` +
+        "en het bestand veranderde sindsdien. Kijk het na; staat het er niet, gooi dit weg en doe het opnieuw.");
+    }
+    onzeker = null; // op deze sha kwam het niet aan; een botsing hierna is van een ander
 
     const nieuw = wijzig(inhoud);
-    const schrijf = await haal(apiUrl(pad), {
-      method: "PUT",
-      headers: koppen(sleutel),
-      body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), ...(sha ? { sha } : {}), branch: KLUIS.tak }),
-    });
+    let schrijf;
+    try {
+      schrijf = await haal(apiUrl(pad), {
+        method: "PUT",
+        headers: koppen(sleutel),
+        body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), ...(sha ? { sha } : {}), branch: KLUIS.tak }),
+      });
+    } catch (fout) {
+      fout.onzeker = { sha, afdruk: vingerafdruk(nieuw) };
+      throw fout;
+    }
     if (schrijf.ok) return nieuw;
     if (schrijf.status === 409 || schrijf.status === 422) {
       // Zonder sha betekent een weigering dat het bestand er intussen wel is.
@@ -566,15 +606,28 @@ function notitieDelen(tekst) {
 // notitie blijft; de nieuwe tekst komt letterlijk in haar plaats, en de oude
 // op één regel eronder, na eventuele eerdere bewerkingen. Lege regels vallen
 // weg, zoals bij een nieuwe notitie.
-function bewerkNotitie(markdown, eersteRegel, regelnummer, volgnummer, nieuweTekst, moment) {
+// Welke regel de zoveelste notitie is. Met `herken` ({ moment, eerste }: haar
+// datum en eerste regel) moet het ook die notitie zijn; staat ze intussen op
+// een andere plek, dan wordt ze daar gevonden, en anders is het een fout.
+function kiesNotitie(regels, begin, einde, volgnummer, herken) {
+  const plekken = [];
+  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i])) plekken.push(i);
+  const past = (i) => {
+    if (!herken) return true;
+    const [, m, eerste] = regels[i].match(NOTITIE);
+    return m === herken.moment && eerste.trim() === herken.eerste.trim();
+  };
+  const plek = plekken[volgnummer] !== undefined && past(plekken[volgnummer]) ? plekken[volgnummer] : plekken.find((i) => herken && past(i));
+  if (plek === undefined) throw new Error("Die notitie staat niet meer zo in het bestand. Vernieuw eerst.");
+  return plek;
+}
+
+function bewerkNotitie(markdown, eersteRegel, regelnummer, volgnummer, nieuweTekst, moment, herken = null) {
   const [eerste, ...rest] = nieuweTekst.split(/\r?\n/).filter((r) => r.trim() !== "");
   if (!eerste) throw new Error("Een notitie heeft een tekst nodig. Er is niets weggeschreven.");
   const regels = markdown.split("\n");
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
-  const plekken = [];
-  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i])) plekken.push(i);
-  const plek = plekken[volgnummer];
-  if (plek === undefined) throw new Error("Die notitie staat niet meer zo in het bestand. Vernieuw eerst.");
+  const plek = kiesNotitie(regels, begin, einde, volgnummer, herken);
   let tot = plek + 1;
   while (tot < einde && !NOTITIE.test(regels[tot]) && /^\s{8,}\S/.test(regels[tot])) tot++;
   const [, oudMoment, oudEerste] = regels[plek].match(NOTITIE);
@@ -596,15 +649,12 @@ function bewerkNotitie(markdown, eersteRegel, regelnummer, volgnummer, nieuweTek
 // opmerking. Er gaat niets verloren: onderaan het blok komt een commentaar op
 // één regel met de datum van de notitie, de opmerking en wat er stond
 // (nieuwe regels worden " / "). Obsidian toont het niet, de app ook niet.
-function verwijderNotitie(markdown, eersteRegel, regelnummer, volgnummer, opmerking, moment) {
+function verwijderNotitie(markdown, eersteRegel, regelnummer, volgnummer, opmerking, moment, herken = null) {
   const reden = opmerking.split(/\r?\n/).map((r) => r.trim()).filter(Boolean).join(" / ");
   if (!reden) throw new Error("Zeg waarom de notitie weg mag. Er is niets weggeschreven.");
   const regels = markdown.split("\n");
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
-  const plekken = [];
-  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i])) plekken.push(i);
-  const plek = plekken[volgnummer];
-  if (plek === undefined) throw new Error("Die notitie staat niet meer zo in het bestand. Vernieuw eerst.");
+  const plek = kiesNotitie(regels, begin, einde, volgnummer, herken);
   let tot = plek + 1;
   while (tot < einde && !NOTITIE.test(regels[tot]) && !COMMENTAAR.test(regels[tot]) && /^\s{8,}\S/.test(regels[tot])) tot++;
   const [, oudMoment, oudEerste] = regels[plek].match(NOTITIE);
@@ -2441,9 +2491,12 @@ async function laad() {
     gelezen = await leesAlles(sleutel);
     toonSleutelStand(); // GitHub kan net de vervaldatum meegegeven hebben
   } catch (fout) {
-    // Zonder bereik, of als GitHub hapert: wat laatst gelezen werd. Niet bij
-    // een geweigerde sleutel, want die kan net ingetrokken zijn.
-    const kopie = fout.sleutel ? null : leesKopie();
+    // Zonder bereik, of als GitHub hapert: wat laatst gelezen werd. Niet als
+    // GitHub de sleutel of de toegang weigert: die kan net ingetrokken zijn,
+    // bijvoorbeeld voor een verloren gsm. Dan gaat ook de kopie weg.
+    const geweigerd = fout.sleutel || fout.toegang;
+    if (geweigerd) wisKopie();
+    const kopie = geweigerd ? null : leesKopie();
     toonSleutelStand();
     if (!kopie) { meld(fout.message, true); return; }
     try {
@@ -2528,21 +2581,12 @@ async function afvinken(index) {
   meld("Bezig met afvinken…");
   if (item.bron === "taak" && item.elke && HERHALINGEN.includes(item.elke)) {
     try {
-      let resultaat;
-      let nieuw;
-      try {
-        nieuw = await wijzigMetTerug(item.pad, sleutel, "Herhalende taak afgevinkt via de app", (tekst) => {
-          resultaat = vinkAfEnHerhaal(tekst, item, iso(vandaag()));
-          return resultaat.tekst;
-        });
-      } catch (fout) {
-        if (!fout.netwerk) throw fout;
-        const deel = ({ eersteRegel, regelnummer, elke, termijn, tekst, categorie, wacht }) =>
-          ({ eersteRegel, regelnummer, elke, termijn, tekst, categorie, wacht });
-        afvinkenWacht(item, "herhalen", { item: deel(item), datum: iso(vandaag()) }, "Herhalende taak afgevinkt via de app");
-        return;
-      }
-      vervangNa(item.pad, nieuw);
+      const deel = ({ eersteRegel, regelnummer, elke, termijn, tekst, categorie, wacht }) =>
+        ({ eersteRegel, regelnummer, elke, termijn, tekst, categorie, wacht });
+      const bericht = "Herhalende taak afgevinkt via de app";
+      const resultaat = await wijzigOfWacht(item, "herhalen", { item: deel(item), datum: iso(vandaag()) }, bericht,
+        `"${item.onderwerp}" afvinken`);
+      if (!resultaat) { afvinkenWacht(item); return; }
       sluitDetail();
       toon();
       meldMetTerug(`Afgevinkt: ${item.onderwerp}. Ze komt terug op ${datumInZin(resultaat.volgende)}.`);
@@ -2553,21 +2597,10 @@ async function afvinken(index) {
     return;
   }
   try {
-    let resultaat;
-    let nieuw;
     const bericht = AFVINK_BERICHT[item.bron];
-    try {
-      nieuw = await wijzigBestand(item.pad, sleutel, bericht, (tekst) => {
-        resultaat = vinkAf(tekst, item.eersteRegel, item.regelnummer, iso(vandaag()), zonderCategorie ? [/\[due::/] : undefined);
-        return resultaat.tekst;
-      });
-    } catch (fout) {
-      if (!fout.netwerk) throw fout;
-      afvinkenWacht(item, "afvinken", { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer,
-        datum: iso(vandaag()), zonderCategorie }, bericht);
-      return;
-    }
-    vervangNa(item.pad, nieuw);
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, datum: iso(vandaag()), zonderCategorie };
+    const resultaat = await wijzigOfWacht(item, "afvinken", args, bericht, `"${item.onderwerp}" afvinken`);
+    if (!resultaat) { afvinkenWacht(item); return; }
     ongedaan = { pad: item.pad, eersteRegel: resultaat.eersteRegel, regelnummer: resultaat.regelnummer, onderwerp: item.onderwerp };
     sluitDetail();
     toon();
@@ -2580,13 +2613,15 @@ async function afvinken(index) {
   }
 }
 
-// Zonder bereik: het afvinken wacht op het toestel, met de datum van vandaag.
-// Ongedaan maken kan dan door het in de wachtrij weg te gooien.
-function afvinkenWacht(item, soort, args, bericht) {
-  zetInWachtrij({ soort, pad: item.pad, bericht, args, beschrijving: `"${item.onderwerp}" afvinken` });
+// Het afvinken wacht op het toestel, met de datum van vandaag. Ongedaan maken
+// kan dan door het in de wachtrij weg te gooien.
+function afvinkenWacht(item) {
   sluitDetail();
   el("afvinken").disabled = false;
-  meld(`Geen bereik: "${item.onderwerp}" is afgevinkt op dit toestel en wordt weggeschreven zodra er bereik is. ` +
+  const hoe = wachtReden === "volgorde"
+    ? "staat achter wat nog wacht voor dit bestand en wordt meteen mee weggeschreven"
+    : "wordt weggeschreven zodra er bereik is";
+  meld(`${wachtReden === "volgorde" ? "" : "Geen bereik: "}"${item.onderwerp}" is afgevinkt op dit toestel en ${hoe}. ` +
     "Wil je het terugdraaien, gooi het dan weg in de balk bovenaan.");
 }
 
@@ -2623,9 +2658,7 @@ const WACHT_BEWERKINGEN = {
   afspraak: (inhoud, a) => voegAfspraakToe(inhoud, a.regels),
   vraag: (inhoud, a) => voegVraagToe(inhoud, a.regels),
   notitie: (inhoud, a) => voegNotitieToe(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.tekst).tekst,
-  verplaats: (inhoud, a) => verplaats(inhoud, a.eersteRegel, a.regelnummer, a.datum, a.moment, a.notitie).tekst,
-  afvinken: (inhoud, a) => vinkAf(inhoud, a.eersteRegel, a.regelnummer, a.datum, a.zonderCategorie ? [/\[due::/] : undefined).tekst,
-  herhalen: (inhoud, a) => vinkAfEnHerhaal(inhoud, a.item, a.datum).tekst,
+  // verplaats, afvinken, herhalen en de rest: uit BEWERKINGEN hieronder.
 };
 
 // Wijzigingen aan een bestaand blok, met bereik en zonder: elk geeft
@@ -2634,18 +2667,32 @@ const WACHT_BEWERKINGEN = {
 const BEWERKINGEN = {
   bewerk: (inhoud, a) => bewerkTaak(inhoud, a.eersteRegel, a.regelnummer, a.tekst, a.categorie, a.moment, a.notitie, a.door, a.elke),
   verwijder: (inhoud, a) => ({ tekst: verwijderVinkje(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.opmerking, VERWIJDER_KOP[a.bron]) }),
-  notitieWeg: (inhoud, a) => verwijderNotitie(inhoud, a.eersteRegel, a.regelnummer, a.notitie, a.opmerking, a.moment),
-  notitieBewerk: (inhoud, a) => bewerkNotitie(inhoud, a.eersteRegel, a.regelnummer, a.notitie, a.tekst, a.moment),
+  notitieWeg: (inhoud, a) => verwijderNotitie(inhoud, a.eersteRegel, a.regelnummer, a.notitie, a.opmerking, a.moment, a.herken),
+  notitieBewerk: (inhoud, a) => bewerkNotitie(inhoud, a.eersteRegel, a.regelnummer, a.notitie, a.tekst, a.moment, a.herken),
+  verplaats: (inhoud, a) => verplaats(inhoud, a.eersteRegel, a.regelnummer, a.datum, a.moment, a.notitie),
+  afvinken: (inhoud, a) => vinkAf(inhoud, a.eersteRegel, a.regelnummer, a.datum, a.zonderCategorie ? [/\[due::/] : undefined),
+  herhalen: (inhoud, a) => vinkAfEnHerhaal(inhoud, a.item, a.datum),
   wachtOp: (inhoud, a) => zetWacht(inhoud, a.eersteRegel, a.regelnummer, a.naam),
   koppel: (inhoud, a) => koppelInBlok(inhoud, a.eersteRegel, a.regelnummer, a.naam, a.bestand),
   beantwoord: (inhoud, a) => beantwoordVraag(inhoud, a.eersteRegel, a.regelnummer, a.moment, a.antwoord, a.datum),
 };
 for (const [soort, doe] of Object.entries(BEWERKINGEN)) WACHT_BEWERKINGEN[soort] = (inhoud, a) => doe(inhoud, a).tekst;
 
+function herkenNotitie(n) {
+  return n ? { moment: n.moment, eerste: n.tekst.split("\n")[0] } : null;
+}
+
 // Met bereik: schrijven, met "Ongedaan maken". Zonder bereik: in de wachtrij,
-// en meteen zo in de lijsten. Geeft wat de bewerking gaf (met het nieuwe
-// regelnummer), of null als het wacht.
+// en meteen zo in de lijsten. Wacht er al iets voor hetzelfde bestand, dan
+// komt het erachter in de rij, ook met bereik: anders zou het voorsteken, op
+// een bestand waarin de wijziging van ervoor nog niet staat. Geeft wat de
+// bewerking gaf (met het nieuwe regelnummer), of null als het wacht.
 async function wijzigOfWacht(item, soort, args, bericht, beschrijving) {
+  if (wachtVoor(item.pad)) {
+    zetInWachtrij({ soort, pad: item.pad, bericht, args, beschrijving }, null, "volgorde");
+    verwerkWachtrij();
+    return null;
+  }
   let resultaat;
   try {
     const nieuw = await wijzigMetTerug(item.pad, leesSleutel(), bericht, (inhoud) => {
@@ -2656,7 +2703,7 @@ async function wijzigOfWacht(item, soort, args, bericht, beschrijving) {
     return resultaat;
   } catch (fout) {
     if (!fout.netwerk) throw fout;
-    zetInWachtrij({ soort, pad: item.pad, bericht, args, beschrijving });
+    zetInWachtrij({ soort, pad: item.pad, bericht, args, beschrijving }, fout);
     return null;
   }
 }
@@ -2713,12 +2760,13 @@ function meldingRegel(moment, soort, pad, tekst) {
 }
 
 function voerUit(sleutel, opdracht) {
+  const onzeker = opdracht.onzeker || null;
   if (opdracht.soort === "melding") {
     return wijzigBestand(opdracht.pad, sleutel, opdracht.bericht, (inhoud) => voegMeldingToe(inhoud, opdracht.args.regel),
-      { alsNieuw: "" });
+      { alsNieuw: "", onzeker });
   }
   return wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
-    (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args));
+    (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args), { onzeker });
 }
 
 function meldingOpdracht(opdracht) {
@@ -2847,21 +2895,37 @@ async function meldInInbox(sleutel, opdracht) {
 // Probeert te schrijven; zonder bereik gaat het in de wachtrij. Geeft de nieuwe
 // tekst van het bestand, of null als het in de wachtrij staat.
 async function schrijfOfWacht(sleutel, opdracht) {
+  if (wachtVoor(opdracht.pad)) {
+    zetInWachtrij(opdracht, null, "volgorde");
+    verwerkWachtrij();
+    return null;
+  }
   try {
     const nieuw = await voerUit(sleutel, opdracht);
     await meldInInbox(sleutel, opdracht);
     return nieuw;
   } catch (fout) {
     if (!fout.netwerk) throw fout;
-    zetInWachtrij(opdracht);
+    zetInWachtrij(opdracht, fout);
     return null;
   }
 }
 
-// Zet een opdracht in de wachtrij en toont ze meteen in de lijsten.
-function zetInWachtrij(opdracht) {
+// Wacht er nog iets (dat niet mislukte) voor dit bestand?
+function wachtVoor(pad) {
+  return leesWachtrij().some((o) => !o.fout && o.pad === pad);
+}
+
+// Waarom het laatste in de wachtrij ging: "bereik", of "volgorde" als er al
+// iets wachtte voor hetzelfde bestand. meldWacht zegt het zo.
+let wachtReden = "bereik";
+
+// Zet een opdracht in de wachtrij en toont ze meteen in de lijsten. Viel de
+// verbinding weg tijdens het schrijven, dan gaat `onzeker` mee.
+function zetInWachtrij(opdracht, fout = null, reden = "bereik") {
+  wachtReden = reden;
   const rij = leesWachtrij();
-  rij.push({ ...opdracht, id: `${Date.now()}-${rij.length}` });
+  rij.push({ ...opdracht, ...(fout && fout.onzeker ? { onzeker: fout.onzeker } : {}), id: `${Date.now()}-${rij.length}` });
   if (!bewaarWachtrij(rij)) throw new Error("Geen bereik, en deze browser laat niet toe dat het op het toestel bewaard wordt.");
   if (opdracht.soort !== "melding") {
     toonMetWachtrij([opdracht.pad]);
@@ -2877,24 +2941,36 @@ let wachtrijBezig = false;
 async function verwerkWachtrij() {
   const sleutel = leesSleutel();
   if (wachtrijBezig || !sleutel) return;
-  const open = leesWachtrij().filter((o) => !o.fout);
-  if (!open.length) { toonWachtrij(); return; }
+  if (!leesWachtrij().some((o) => !o.fout)) { toonWachtrij(); return; }
   wachtrijBezig = true;
   let gelukt = 0;
   let geweigerd = false;
+  const gedaan = new Set();
   try {
-    for (const opdracht of open) {
-      try {
-        const nieuw = await voerUit(sleutel, opdracht);
-        bewaarWachtrij(leesWachtrij().filter((o) => o.id !== opdracht.id));
-        if (stand.items.length && opdracht.soort !== "melding") vervangNa(opdracht.pad, nieuw);
-        if (opdracht.soort !== "melding") gelukt++;
-        await meldInInbox(sleutel, opdracht);
-      } catch (fout) {
-        if (fout.netwerk) break;
-        bewaarWachtrij(leesWachtrij().map((o) => (o.id === opdracht.id ? { ...o, fout: fout.message } : o)));
-        if (opdracht.soort !== "melding") { toonMetWachtrij([opdracht.pad]); geweigerd = true; }
+    // Opnieuw kijken na elke ronde: wat er intussen achteraan bijkwam, mag mee.
+    for (let ronde = leesWachtrij().filter((o) => !o.fout); ronde.length;
+      ronde = leesWachtrij().filter((o) => !o.fout && !gedaan.has(o.id))) {
+      let gestopt = false;
+      for (const opdracht of ronde) {
+        gedaan.add(opdracht.id);
+        try {
+          const nieuw = await voerUit(sleutel, opdracht);
+          bewaarWachtrij(leesWachtrij().filter((o) => o.id !== opdracht.id));
+          if (stand.items.length && opdracht.soort !== "melding") vervangNa(opdracht.pad, nieuw);
+          if (opdracht.soort !== "melding") gelukt++;
+          await meldInInbox(sleutel, opdracht);
+        } catch (fout) {
+          if (fout.netwerk) {
+            // Viel het weg tijdens het schrijven zelf: onthouden waarop, voor de volgende keer.
+            if (fout.onzeker) bewaarWachtrij(leesWachtrij().map((o) => (o.id === opdracht.id ? { ...o, onzeker: fout.onzeker } : o)));
+            gestopt = true;
+            break;
+          }
+          bewaarWachtrij(leesWachtrij().map((o) => (o.id === opdracht.id ? { ...o, fout: fout.message } : o)));
+          if (opdracht.soort !== "melding") { toonMetWachtrij([opdracht.pad]); geweigerd = true; }
+        }
       }
+      if (gestopt) break;
     }
   } finally {
     wachtrijBezig = false;
@@ -2917,7 +2993,11 @@ function toonWachtrij() {
 }
 
 function meldWacht(wat) {
-  meld(`Geen bereik: ${wat} staat op dit toestel en wordt weggeschreven zodra er bereik is.`);
+  if (wachtReden === "volgorde") {
+    meld(`${wat[0].toUpperCase()}${wat.slice(1)} komt in de rij achter wat nog wacht voor dit bestand, en wordt meteen mee weggeschreven.`);
+  } else {
+    meld(`Geen bereik: ${wat} staat op dit toestel en wordt weggeschreven zodra er bereik is.`);
+  }
 }
 
 // --- ongedaan maken na verplaatsen, bewerken en verwijderen -------------------------------
@@ -3060,27 +3140,12 @@ async function bewaarVerplaatsing(index) {
   el("verplaatsknop").disabled = true;
   meld("Bezig met verplaatsen…");
   try {
-    let resultaat;
     const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, datum, moment: nu(),
       notitie: verplaatsZin(item.termijn, datum, opmerking) };
-    let nieuw;
-    try {
-      nieuw = await wijzigMetTerug(item.pad, sleutel, VERPLAATS_BERICHT[item.bron], (inhoud) => {
-        resultaat = verplaats(inhoud, args.eersteRegel, args.regelnummer, args.datum, args.moment, args.notitie);
-        return resultaat.tekst;
-      });
-    } catch (fout) {
-      if (!fout.netwerk) throw fout;
-      await schrijfOfWacht(sleutel, { soort: "verplaats", pad: item.pad, bericht: VERPLAATS_BERICHT[item.bron],
-        args, beschrijving: `"${item.onderwerp}" naar ${korteDatum(datum)}` });
-      el("verplaats-reden").value = "";
-      const index = zoekItem(item.pad, item.regelnummer);
-      if (index !== -1) openDetail(index);
-      meldWacht("de verplaatsing");
-      return;
-    }
-    vervangNa(item.pad, nieuw);
+    const resultaat = await wijzigOfWacht(item, "verplaats", args, VERPLAATS_BERICHT[item.bron],
+      `"${item.onderwerp}" naar ${korteDatum(datum)}`);
     el("verplaats-reden").value = "";
+    if (!resultaat) { heropenNaWacht(item, "de verplaatsing"); return; }
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
     meldMetTerug(`Verplaatst naar ${datumInZin(datum)}: ${item.onderwerp}.`);
@@ -3219,7 +3284,8 @@ async function bewaarNotitieWeg(k, opmerking, knop) {
   knop.disabled = true;
   meld("Bezig met verwijderen…");
   try {
-    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, notitie: k, opmerking, moment: nu() };
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, notitie: k, opmerking, moment: nu(),
+      herken: herkenNotitie(item.notities[k]) };
     const resultaat = await wijzigOfWacht(item, "notitieWeg", args, NOTITIE_WEG_BERICHT[item.bron],
       `notitie bij "${item.onderwerp}" verwijderen`);
     if (!resultaat) { heropenNaWacht(item, "het verwijderen van de notitie"); return; }
@@ -3240,7 +3306,8 @@ async function bewaarNotitieBewerking(k, nieuweTekst, knop) {
   knop.disabled = true;
   meld("Bezig met bewaren…");
   try {
-    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, notitie: k, tekst: nieuweTekst, moment: nu() };
+    const args = { eersteRegel: item.eersteRegel, regelnummer: item.regelnummer, notitie: k, tekst: nieuweTekst, moment: nu(),
+      herken: herkenNotitie(item.notities[k]) };
     const resultaat = await wijzigOfWacht(item, "notitieBewerk", args, NOTITIE_BEWERKT_BERICHT[item.bron],
       `notitie bij "${item.onderwerp}" bewerken`);
     if (!resultaat) { heropenNaWacht(item, "de bewerkte notitie"); return; }
@@ -4393,7 +4460,15 @@ el("verval-annuleer").addEventListener("click", () => { el("vervalformulier").hi
 
 el("vernieuwen").addEventListener("click", laad);
 el("vergeten").addEventListener("click", () => {
+  // Alles wat van de kluis op dit toestel staat, gaat weg: ook wat nog wacht.
+  const wacht = leesWachtrij().filter((o) => !o.fout).length;
+  let klad = "";
+  try { klad = localStorage.getItem(GEDACHTE_KLAD) || ""; } catch { /* niets */ }
+  const verloren = [wacht === 1 ? "één wijziging die nog op bereik wacht" : wacht ? `${wacht} wijzigingen die nog op bereik wachten` : "",
+    klad.trim() ? "een gedachte die nog niet bewaard is" : ""].filter(Boolean);
+  if (verloren.length && !confirm(`Op dit toestel staat nog ${verloren.join(" en ")}. Die gaan verloren. Toch alles vergeten?`)) return;
   vergeetSleutel();
+  toonWachtrij();
   stand.items = [];
   laad();
 });
