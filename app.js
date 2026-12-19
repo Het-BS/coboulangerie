@@ -468,6 +468,48 @@ function voegAfspraakToe(markdown, nieuw) {
   return regels.join("\n");
 }
 
+// Een afspraak weghalen uit agenda.md, alleen met een opmerking. Er gaat niets
+// verloren: het blok komt letterlijk in een commentaar, zoals de kluis dat
+// zelf doet ("<!-- Op … weggehaald … -->"), vlak onder de afspraken en boven
+// de oudere commentaren. Met de opmerking erbij, ook letterlijk.
+function verwijderAfspraak(markdown, eersteRegel, regelnummer, moment, opmerking) {
+  const [eerste, ...rest] = opmerking.split(/\r?\n/).filter((r) => r.trim() !== "");
+  if (!eerste) throw new Error("Zeg waarom de afspraak weg mag. Er is niets weggeschreven.");
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  // "-->" zou het commentaar te vroeg sluiten.
+  const veilig = (r) => r.replace(/--+>/g, (m) => m.replace(/-/g, "‑"));
+  const blok = regels.slice(begin, einde);
+  const commentaar = [
+    `<!-- Op ${moment} weggehaald, eigen zeggen, via de app: ${veilig(eerste)}`,
+    ...rest.map((r) => `     ${veilig(r.trim())}`),
+    "     Wat er stond:",
+    ...blok.map((r) => `     ${veilig(r)}`),
+  ];
+  commentaar[commentaar.length - 1] += " -->";
+  regels.splice(begin, einde - begin);
+  if (begin > 0 && regels[begin - 1] === "" && regels[begin] === "") regels.splice(begin, 1);
+
+  // Na de laatste afspraak onder "## Wat eraan komt", met een witregel ervoor
+  // en erna.
+  const kop = regels.findIndex((r) => /^## Wat eraan komt\s*$/.test(r));
+  let plek;
+  if (kop === -1) {
+    plek = Math.min(begin, regels.length);
+  } else {
+    let sectieEinde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+    if (sectieEinde === -1) sectieEinde = regels.length;
+    let laatste = kop;
+    for (let i = kop + 1; i < sectieEinde; i++) if (/^- \[/.test(regels[i])) laatste = i;
+    plek = laatste + 1;
+    while (plek < sectieEinde && /^\s+\S/.test(regels[plek])) plek++;
+  }
+  while (plek < regels.length && regels[plek].trim() === "") plek++;
+  const voor = plek > 0 && regels[plek - 1].trim() !== "" ? [""] : [];
+  regels.splice(plek, 0, ...voor, ...commentaar, "");
+  return regels.join("\n");
+}
+
 function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "") {
   const regels = markdown.split("\n");
   const kop = regels.findIndex((r) => /^## Open\s*$/.test(r));
@@ -1298,6 +1340,10 @@ function openDetail(index) {
   el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
     (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
+  el("verwijder-blok").hidden = i.bron !== "afspraak" || i.af;
+  el("verwijder-blok").open = false;
+  el("verwijder-reden").value = "";
+  el("verwijderformulier").dataset.item = String(index);
   // Notities bij een open taak, belofte of afspraak: tonen en toevoegen.
   el("notities-blok").hidden = !verplaatsbaar;
   el("wacht-blok").hidden = !isTaak;
@@ -1535,6 +1581,29 @@ async function bewaarVerplaatsing(index) {
     meld(fout.message, true);
   } finally {
     el("verplaatsknop").disabled = false;
+  }
+}
+
+// --- een afspraak verwijderen -----------------------------------------------------------
+
+async function bewaarVerwijdering(index) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  const opmerking = el("verwijder-reden").value;
+  if (!item || item.bron !== "afspraak" || item.af || !sleutel || !opmerking.trim()) return;
+  el("verwijderknop").disabled = true;
+  meld("Bezig met verwijderen…");
+  try {
+    const nieuw = await wijzigBestand("agenda.md", sleutel, "Afspraak verwijderd via de app", (inhoud) =>
+      verwijderAfspraak(inhoud, item.eersteRegel, item.regelnummer, nu(), opmerking));
+    vervangAfspraken(nieuw);
+    sluitDetail();
+    toon();
+    meld(`Verwijderd: ${item.onderwerp}. Ze staat nog als commentaar in agenda.md.`);
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("verwijderknop").disabled = false;
   }
 }
 
@@ -2096,6 +2165,10 @@ el("belofte-formulier").addEventListener("submit", (g) => {
 el("verplaatsformulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarVerplaatsing(Number(el("verplaatsformulier").dataset.item));
+});
+el("verwijderformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarVerwijdering(Number(el("verwijderformulier").dataset.item));
 });
 el("wachtformulier").addEventListener("submit", (g) => {
   g.preventDefault();

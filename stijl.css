@@ -496,3 +496,8 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 /* De titel van de gekozen dag in de kalender, met de knop voor een afspraak. */
 .dagkop { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 0.6rem; }
 .dagkop h2 { margin: 0; }
+
+/* Een afspraak verwijderen: dichtgeklapt, zodat het niet per ongeluk gebeurt. */
+.verwijder { margin-top: 1rem; }
+.verwijder summary { cursor: pointer; color: var(--te-laat); font-size: 0.9rem; padding: 6px 0; }
+.knop.knop-gevaar { background: var(--te-laat); border-color: var(--te-laat); }
