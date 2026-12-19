@@ -170,6 +170,11 @@ alleen code: de gegevens blijven in de kluis.
   een commentaar op één regel:
   `<!-- Bewerkt JJJJ-MM-DD UU:MM, eigen zeggen, via de app: <opmerking>. Was: <oude tekst> -->`.
   Bij `verwerken` ziet Claude het, maar het gaat niet naar het dagboek.
+  "Verwijderen" kan ook alleen met een opmerking: de gedachte gaat weg, en
+  boven de eerste gedachte komt een commentaar
+  `<!-- Gedachte van JJJJ-MM-DD UU:MM weggehaald …, eigen zeggen, via de app: <opmerking>. Was: … -->`,
+  met de commentaren van eerdere bewerkingen eronder. `verwerken` toont het
+  nog één keer en haalt het dan weg.
 
 `dossiers/` en `paesmans/` hebben geen vinkjes; daar valt nog niets te lezen.
 

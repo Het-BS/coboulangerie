@@ -2424,6 +2424,41 @@ function bewerkGedachte(markdown, volgnummer, moment, nieuweTekst, opmerking, nu
   return regels.join("\n").replace(/\n*$/, "\n");
 }
 
+// Haalt de zoveelste gedachte (vanaf 0) weg, alleen met een opmerking. Er gaat
+// niets verloren: boven de eerste gedachte komt een commentaar met haar uur, de
+// opmerking en wat er stond, en de commentaren van eerdere bewerkingen. Daar
+// hoort het bij geen enkele gedachte; `verwerken` toont het en haalt het weg.
+function verwijderGedachte(markdown, volgnummer, moment, opmerking, nu) {
+  const reden = opmerking.split(/\r?\n/).map((r) => r.trim()).filter(Boolean).join(" / ");
+  if (!reden) throw new Error("Zeg waarom de gedachte weg mag. Er is niets weggeschreven.");
+  const regels = markdown.split("\n");
+  const koppen = regels.map((r, i) => (GEDACHTE_KOP.test(r) ? i : -1)).filter((i) => i !== -1);
+  const kop = koppen[volgnummer];
+  if (kop === undefined || regels[kop].match(GEDACHTE_KOP)[1] !== moment) {
+    throw new Error("Die gedachte staat niet meer zo in het bestand. Ze is misschien al verwerkt.");
+  }
+  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  const oud = leesGedachten(regels.slice(kop, einde).join("\n"))[0];
+  const veilig = (t) => t.replace(/--+>/g, (m) => m.replace(/-/g, "‑"));
+  const was = oud.tekst.split("\n").map((r) => r.trim()).filter(Boolean).join(" / ");
+  const commentaar = [
+    `<!-- Gedachte van ${moment} weggehaald ${nu}, eigen zeggen, via de app: ${veilig(reden)}. Was: ${veilig(was)} -->`,
+    ...oud.geschiedenis,
+  ];
+  regels.splice(kop, einde - kop);
+  while (kop < regels.length && kop > 0 && regels[kop - 1].trim() === "" && regels[kop] !== undefined && regels[kop].trim() === "") regels.splice(kop, 1);
+  let eerste = regels.findIndex((r) => GEDACHTE_KOP.test(r));
+  if (eerste === -1) {
+    while (regels.length && regels[regels.length - 1].trim() === "") regels.pop();
+    regels.push("", ...commentaar, "");
+  } else {
+    const voor = eerste > 0 && regels[eerste - 1].trim() !== "" ? [""] : [];
+    regels.splice(eerste, 0, ...voor, ...commentaar, "");
+  }
+  return regels.join("\n").replace(/\n*$/, "\n");
+}
+
 async function toonGedachten() {
   const doel = el("gedachten-lijst");
   const sleutel = leesSleutel();
@@ -2436,22 +2471,32 @@ async function toonGedachten() {
     });
     stand.gedachten = leesGedachten(tekst);
     doel.innerHTML = stand.gedachten.map((g, k) => `<li data-gedachte="${k}">
-      <div class="soort">${ontsnap(g.moment)} · <button type="button" class="knop-link klein" data-gedachte-bewerk="${k}">Bewerken</button></div>
+      <div class="soort">${ontsnap(g.moment)} · <button type="button" class="knop-link klein" data-gedachte-bewerk="${k}">Bewerken</button> · <button type="button" class="knop-link klein gevaar" data-gedachte-weg="${k}">Verwijderen</button></div>
       <div class="gedachte-tekst">${ontsnap(g.tekst).replace(/\n/g, "<br>")}</div>
       ${g.geschiedenis.length ? `<div class="zacht klein">${g.geschiedenis.length === 1 ? "Eén keer" : `${g.geschiedenis.length} keer`} bewerkt</div>` : ""}
-    </li>`).reverse().join("") || `<li class="leeg">Alles is verwerkt.</li>`;
+    </li>`).reverse().join("") || `<li class="leeg">Er wacht geen gedachte meer.</li>`;
   } catch (fout) {
     doel.innerHTML = `<li class="leeg">${ontsnap(fout.message)}</li>`;
   }
 }
 
-function toonGedachteBewerken(k) {
+function toonGedachteBewerken(k, weg = false) {
   const li = el("gedachten-lijst").querySelector(`[data-gedachte="${k}"]`);
   const g = (stand.gedachten || [])[k];
   if (!li || !g || li.querySelector("form")) return;
   const vak = document.createElement("form");
   vak.className = "notitieformulier notitie-bewerk";
   vak.dataset.gedachte = String(k);
+  if (weg) {
+    vak.dataset.weg = "ja";
+    vak.innerHTML = `<textarea rows="2" required aria-label="Waarom de gedachte weg mag" placeholder="Waarom (verplicht)" data-veld="reden"></textarea>
+    <div class="knoppenrij"><button type="submit" class="knop knop-gevaar">Verwijderen</button>
+    <button type="button" class="knop-link" data-gedachte-annuleer>Annuleren</button></div>
+    <p class="zacht klein">De gedachte gaat niet naar het dagboek. Wat er stond komt met je opmerking in een commentaar bovenaan; bij het verwerken zie je het nog één keer.</p>`;
+    li.appendChild(vak);
+    vak.querySelector("[data-veld=reden]").focus();
+    return;
+  }
   vak.innerHTML = `<textarea rows="4" required aria-label="Gedachte bewerken" data-veld="tekst"></textarea>
     <textarea rows="2" required aria-label="Waarom de gedachte verandert" placeholder="Waarom (verplicht)" data-veld="reden"></textarea>
     <div class="knoppenrij"><button type="submit" class="knop">Bewaren</button>
@@ -2467,16 +2512,19 @@ async function bewaarGedachteBewerking(vak) {
   const k = Number(vak.dataset.gedachte);
   const g = (stand.gedachten || [])[k];
   const sleutel = leesSleutel();
-  const tekst = vak.querySelector("[data-veld=tekst]").value;
+  const weg = Boolean(vak.dataset.weg);
+  const tekst = weg ? "" : vak.querySelector("[data-veld=tekst]").value;
   const reden = vak.querySelector("[data-veld=reden]").value;
-  if (!g || !sleutel || !tekst.trim() || !reden.trim()) return;
+  if (!g || !sleutel || (!weg && !tekst.trim()) || !reden.trim()) return;
   const knop = vak.querySelector("[type=submit]");
   knop.disabled = true;
-  meld("Bezig met bewaren…");
+  meld(weg ? "Bezig met verwijderen…" : "Bezig met bewaren…");
   try {
-    await wijzigBestand(GEDACHTEN, sleutel, "Gedachte bewerkt via de app", (inhoud) =>
-      bewerkGedachte(inhoud, k, g.moment, tekst, reden, nu()));
-    meld(`Gedachte van ${g.moment} bewerkt.`);
+    await wijzigBestand(GEDACHTEN, sleutel, weg ? "Gedachte verwijderd via de app" : "Gedachte bewerkt via de app",
+      (inhoud) => (weg ? verwijderGedachte(inhoud, k, g.moment, reden, nu())
+        : bewerkGedachte(inhoud, k, g.moment, tekst, reden, nu())));
+    meld(weg ? `Gedachte van ${g.moment} verwijderd. Ze staat nog als commentaar in het bestand.`
+      : `Gedachte van ${g.moment} bewerkt.`);
     await toonGedachten();
   } catch (fout) {
     knop.disabled = false;
@@ -2701,6 +2749,8 @@ el("gedachte-sluiten").addEventListener("click", sluitGedachte);
 el("gedachten-lijst").addEventListener("click", (g) => {
   const bewerk = g.target.closest("[data-gedachte-bewerk]");
   if (bewerk) { toonGedachteBewerken(Number(bewerk.dataset.gedachteBewerk)); return; }
+  const weg = g.target.closest("[data-gedachte-weg]");
+  if (weg) { toonGedachteBewerken(Number(weg.dataset.gedachteWeg), true); return; }
   if (g.target.closest("[data-gedachte-annuleer]")) {
     const li = g.target.closest("li");
     li.querySelector("form").remove();
