@@ -261,9 +261,13 @@ async function wijzigBestand(pad, sleutel, bericht, wijzig) {
 // "Notitie" en een datum. Wat er dieper onder ingesprongen staat, hoort erbij.
 const NOTITIE = /^\s+- Notitie (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?), via de app: ?(.*)$/;
 
-// Waar de tekst van de taak ophoudt en de notities beginnen.
+// Een commentaar op één ingesprongen regel in een blok, zoals een notitie die
+// in de app weggehaald werd. Het hoort bij het blok, maar niet bij de tekst.
+const COMMENTAAR = /^\s+<!--.*-->\s*$/;
+
+// Waar de tekst van de taak ophoudt en de notities (of commentaren) beginnen.
 function eindeTaaktekst(regels, begin, einde) {
-  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i])) return i;
+  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i]) || COMMENTAAR.test(regels[i])) return i;
   return einde;
 }
 
@@ -400,6 +404,31 @@ function bewerkNotitie(markdown, eersteRegel, regelnummer, volgnummer, nieuweTek
     `        (Bewerkt ${moment}. Was: ${oud.tekst.split("\n").join(" / ")})`,
   ];
   regels.splice(plek, tot - plek, ...nieuw);
+  return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+}
+
+// Haalt de zoveelste notitie (vanaf 0) onder een vinkje weg, alleen met een
+// opmerking. Er gaat niets verloren: onderaan het blok komt een commentaar op
+// één regel met de datum van de notitie, de opmerking en wat er stond
+// (nieuwe regels worden " / "). Obsidian toont het niet, de app ook niet.
+function verwijderNotitie(markdown, eersteRegel, regelnummer, volgnummer, opmerking, moment) {
+  const reden = opmerking.split(/\r?\n/).map((r) => r.trim()).filter(Boolean).join(" / ");
+  if (!reden) throw new Error("Zeg waarom de notitie weg mag. Er is niets weggeschreven.");
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  const plekken = [];
+  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i])) plekken.push(i);
+  const plek = plekken[volgnummer];
+  if (plek === undefined) throw new Error("Die notitie staat niet meer zo in het bestand. Vernieuw eerst.");
+  let tot = plek + 1;
+  while (tot < einde && !NOTITIE.test(regels[tot]) && !COMMENTAAR.test(regels[tot]) && /^\s{8,}\S/.test(regels[tot])) tot++;
+  const [, oudMoment, oudEerste] = regels[plek].match(NOTITIE);
+  const was = [oudEerste, ...regels.slice(plek + 1, tot).map((r) => r.trim())].filter(Boolean).join(" / ");
+  const veilig = (t) => t.replace(/--+>/g, (m) => m.replace(/-/g, "‑"));
+  const commentaar = `      <!-- Notitie ${oudMoment} weggehaald ${moment}, eigen zeggen, via de app: ` +
+    `${veilig(reden)}. Was: ${veilig(was)} -->`;
+  regels.splice(plek, tot - plek);
+  regels.splice(einde - (tot - plek), 0, commentaar);
   return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
 }
 
@@ -686,6 +715,8 @@ function leesLijst(markdown, bron, mensen) {
     if (begin) {
       huidige = { regelnummer: index + 1, regel, af: begin[1] !== " ", delen: [begin[2].trim()], notities: [] };
       ruw.push(huidige);
+    } else if (huidige && COMMENTAAR.test(regel)) {
+      // Een weggehaalde notitie: hoort bij het blok, wordt niet getoond.
     } else if (huidige && NOTITIE.test(regel)) {
       const [, moment, tekst] = regel.match(NOTITIE);
       huidige.notities.push({ moment, tekst });
@@ -1529,7 +1560,8 @@ function openDetail(index) {
     const { tekst, geschiedenis } = notitieDelen(n.tekst);
     const oud = geschiedenis.map((r) => `<div class="zacht klein">${opmaak(r)}</div>`).join("");
     const knop = notitiesBewerkbaar
-      ? ` · <button type="button" class="knop-link klein" data-notitie-bewerk="${k}">Bewerken</button>` : "";
+      ? ` · <button type="button" class="knop-link klein" data-notitie-bewerk="${k}">Bewerken</button>` +
+        ` · <button type="button" class="knop-link klein gevaar" data-notitie-weg="${k}">Verwijderen</button>` : "";
     return `<li data-notitie="${k}"><div class="soort">${ontsnap(n.moment)}${knop}</div>
       <div class="notitie-tekst">${opmaak(tekst).replace(/\n/g, "<br>")}</div>${oud}</li>`;
   }).join("")
@@ -1846,7 +1878,8 @@ const NOTITIE_BEWERKT_BERICHT = {
   afspraak: "Notitie bij een afspraak bewerkt via de app",
 };
 
-function toonNotitieBewerken(k) {
+// Een vak onder de notitie: om ze te bewerken, of om te zeggen waarom ze weg mag.
+function toonNotitieBewerken(k, weg = false) {
   const item = stand.items[Number(el("notitielijst").dataset.item)];
   const li = el("notitielijst").querySelector(`[data-notitie="${k}"]`);
   if (!item || !li || li.querySelector("form")) return;
@@ -1854,14 +1887,50 @@ function toonNotitieBewerken(k) {
   const vak = document.createElement("form");
   vak.className = "notitieformulier notitie-bewerk";
   vak.dataset.notitie = String(k);
-  vak.innerHTML = `<textarea rows="3" required aria-label="Notitie bewerken"></textarea>
+  if (weg) vak.dataset.weg = "ja";
+  vak.innerHTML = weg
+    ? `<textarea rows="2" required aria-label="Waarom de notitie weg mag" placeholder="Waarom (verplicht)"></textarea>
+    <div class="knoppenrij"><button type="submit" class="knop knop-gevaar">Verwijderen</button>
+    <button type="button" class="knop-link" data-notitie-annuleer>Annuleren</button></div>
+    <p class="zacht klein">De notitie gaat weg, maar wat er stond komt met je opmerking in een commentaar onderaan het blok. Obsidian en de app tonen het niet.</p>`
+    : `<textarea rows="3" required aria-label="Notitie bewerken"></textarea>
     <div class="knoppenrij"><button type="submit" class="knop">Bewaren</button>
     <button type="button" class="knop-link" data-notitie-annuleer>Annuleren</button></div>
     <p class="zacht klein">De datum van de notitie blijft. De oude tekst komt letterlijk op een regel eronder.</p>`;
-  vak.querySelector("textarea").value = tekst;
-  li.querySelector(".notitie-tekst").hidden = true;
+  if (!weg) {
+    vak.querySelector("textarea").value = tekst;
+    li.querySelector(".notitie-tekst").hidden = true;
+  }
   li.appendChild(vak);
   vak.querySelector("textarea").focus();
+}
+
+const NOTITIE_WEG_BERICHT = {
+  taak: "Notitie bij een taak verwijderd via de app",
+  belofte: "Notitie bij een belofte verwijderd via de app",
+  afspraak: "Notitie bij een afspraak verwijderd via de app",
+};
+
+async function bewaarNotitieWeg(k, opmerking, knop) {
+  const item = stand.items[Number(el("notitielijst").dataset.item)];
+  const sleutel = leesSleutel();
+  if (!item || !NOTITIE_WEG_BERICHT[item.bron] || item.af || !sleutel || !opmerking.trim()) return;
+  knop.disabled = true;
+  meld("Bezig met verwijderen…");
+  try {
+    let resultaat;
+    const nieuw = await wijzigBestand(item.pad, sleutel, NOTITIE_WEG_BERICHT[item.bron], (inhoud) => {
+      resultaat = verwijderNotitie(inhoud, item.eersteRegel, item.regelnummer, k, opmerking, nu());
+      return resultaat.tekst;
+    });
+    vervangNa(item.pad, nieuw);
+    toon();
+    openDetail(zoekItem(item.pad, resultaat.regelnummer));
+    meld("Notitie verwijderd. Ze staat nog als commentaar in het bestand.");
+  } catch (fout) {
+    knop.disabled = false;
+    meld(fout.message, true);
+  }
 }
 
 async function bewaarNotitieBewerking(k, nieuweTekst, knop) {
@@ -2449,6 +2518,8 @@ el("verplaatsformulier").addEventListener("submit", (g) => {
 el("notitielijst").addEventListener("click", (g) => {
   const bewerk = g.target.closest("[data-notitie-bewerk]");
   if (bewerk) { toonNotitieBewerken(Number(bewerk.dataset.notitieBewerk)); return; }
+  const weg = g.target.closest("[data-notitie-weg]");
+  if (weg) { toonNotitieBewerken(Number(weg.dataset.notitieWeg), true); return; }
   if (g.target.closest("[data-notitie-annuleer]")) {
     const li = g.target.closest("li");
     li.querySelector("form").remove();
@@ -2458,7 +2529,8 @@ el("notitielijst").addEventListener("click", (g) => {
 el("notitielijst").addEventListener("submit", (g) => {
   g.preventDefault();
   const vak = g.target.closest("form");
-  bewaarNotitieBewerking(Number(vak.dataset.notitie), vak.querySelector("textarea").value, vak.querySelector("[type=submit]"));
+  const bewaar = vak.dataset.weg ? bewaarNotitieWeg : bewaarNotitieBewerking;
+  bewaar(Number(vak.dataset.notitie), vak.querySelector("textarea").value, vak.querySelector("[type=submit]"));
 });
 el("bewerkformulier").addEventListener("submit", (g) => {
   g.preventDefault();

@@ -100,6 +100,11 @@ alleen code: de gegevens blijven in de kluis.
   De datum blijft, de nieuwe tekst komt letterlijk in haar plaats, en de oude
   op één regel eronder: `(Bewerkt JJJJ-MM-DD UU:MM. Was: …)`, met " / " waar
   een nieuwe regel stond. Na een tweede bewerking staan er twee zulke regels.
+  Een notitie verwijderen kan ook, alleen met een opmerking: "Verwijderen"
+  naast haar datum. Ze gaat weg, en onderaan het blok komt een commentaar op
+  één regel: `<!-- Notitie JJJJ-MM-DD UU:MM weggehaald JJJJ-MM-DD UU:MM, eigen
+  zeggen, via de app: <opmerking>. Was: <tekst> -->`. Obsidian en de app tonen
+  het niet; afvinken, bewerken en nieuwe notities werken er gewoon omheen.
 - Een nieuwe afspraak toevoegen met "+ Afspraak" in de kalender, op de
   gekozen dag: de tekst (met het uur als je het weet) en de datum zijn
   verplicht. Ze komt letterlijk in `agenda.md`, na de laatste afspraak onder

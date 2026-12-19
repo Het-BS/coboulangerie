@@ -512,3 +512,4 @@ div.nieuwformulier { display: flex; }
 .notitie-bewerk { margin-top: 6px; }
 .notitie-bewerk .knoppenrij { display: flex; gap: 12px; align-items: center; }
 .notitielijst .knop-link.klein { font-size: 0.75rem; }
+.notitielijst .knop-link.gevaar { color: var(--te-laat); }
