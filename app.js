@@ -482,13 +482,14 @@ function voegAfspraakToe(markdown, nieuw) {
   return regels.join("\n");
 }
 
-// Een taak bewerken, alleen met een opmerking. Alleen haar tekst verandert:
-// wat vóór de herkomst staat (het eerste " — " met een datum). De herkomst, de
-// regels erna, de velden en de notities blijven letterlijk staan. Kies je een
-// andere categorie, dan verandert [cat:: ] mee. Onderaan komt een notitie met
-// de opmerking en de oude tekst, zodat er niets verloren gaat. Zonder nieuwe
-// tekst (null) blijven de regels van de taak zoals ze zijn.
-function bewerkTaak(markdown, eersteRegel, regelnummer, nieuweTekst, categorie, moment, notitie) {
+// Een taak of belofte bewerken, alleen met een opmerking. Alleen haar tekst
+// verandert: wat vóór de herkomst staat (het eerste " — " met een datum). De
+// herkomst, de regels erna, de velden en de notities blijven letterlijk staan.
+// Kies je een andere categorie, dan verandert [cat:: ] mee; bij een belofte
+// kan [door:: ] veranderen (door: undefined laat het, "" haalt het weg).
+// Onderaan komt een notitie met de opmerking en wat er was, zodat er niets
+// verloren gaat. Zonder nieuwe tekst (null) blijven de regels zoals ze zijn.
+function bewerkTaak(markdown, eersteRegel, regelnummer, nieuweTekst, categorie, moment, notitie, door) {
   if (nieuweTekst !== null && !nieuweTekst.trim()) throw new Error("De taak heeft een tekst nodig. Er is niets weggeschreven.");
   const regels = markdown.split("\n");
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
@@ -498,6 +499,20 @@ function bewerkTaak(markdown, eersteRegel, regelnummer, nieuweTekst, categorie, 
     for (let i = begin; i < tot; i++) {
       const anders = regels[i].replace(/\[cat::[^\]]*\]/, `[cat:: ${categorie}]`);
       if (anders !== regels[i]) { regels[i] = anders; break; }
+    }
+  }
+  if (door !== undefined) {
+    for (let i = begin; i < tot; i++) {
+      const zonder = regels[i].replace(/ ?\[door::[^\]]*\]/, "");
+      if (zonder !== regels[i]) { regels[i] = zonder; break; }
+    }
+    if (door) {
+      const veld = `[door:: ${door}]`;
+      let gezet = false;
+      for (let i = begin; i < tot && !gezet; i++) {
+        if (/\[due::/.test(regels[i])) { regels[i] = regels[i].replace(/\[due::/, `${veld} [due::`); gezet = true; }
+      }
+      if (!gezet) regels[tot - 1] = `${regels[tot - 1].replace(/\s+$/, "")} ${veld}`;
     }
   }
   return voegNotitieToe(regels.join("\n"), regels[begin], begin + 1, moment, notitie);
@@ -1431,10 +1446,17 @@ function openDetail(index) {
   el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
     (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
-  el("bewerk-blok").hidden = !isTaak;
+  const isBelofte = i.bron === "belofte" && !i.af;
+  el("bewerk-blok").hidden = !isTaak && !isBelofte;
   el("bewerk-blok").open = false;
+  el("bewerk-titel").textContent = isBelofte ? "Belofte bewerken" : "Taak bewerken";
   el("bewerk-tekst").value = i.tekst || "";
+  el("bewerk-cat-blok").hidden = !isTaak;
   el("bewerk-categorie").value = CATEGORIEEN.includes(i.categorie) ? i.categorie : "";
+  el("bewerk-wie-blok").hidden = !isBelofte;
+  const persoon = isBelofte ? stand.personen.get(i.bij) : null;
+  el("bewerk-ander").textContent = `${persoon ? persoon.voornaam : i.door || "De ander"} beloofde het`;
+  el("bewerk-wie").value = i.door ? "ander" : "ik";
   el("bewerk-reden").value = "";
   el("bewerkformulier").dataset.item = String(index);
   el("verwijder-blok").hidden = !VERWIJDER_KOP[i.bron] || i.af;
@@ -1687,35 +1709,42 @@ async function bewaarVerplaatsing(index) {
   }
 }
 
-// --- een taak bewerken ----------------------------------------------------------------------
+// --- een taak of belofte bewerken ----------------------------------------------------------
 
 async function bewaarBewerking(index) {
   const item = stand.items[index];
   const sleutel = leesSleutel();
   const tekst = el("bewerk-tekst").value;
-  const categorie = el("bewerk-categorie").value;
   const opmerking = el("bewerk-reden").value;
-  if (!item || item.bron !== "taak" || item.af || !sleutel || !tekst.trim() || !opmerking.trim()) return;
+  const belofte = item && item.bron === "belofte";
+  if (!item || (item.bron !== "taak" && !belofte) || item.af || !sleutel || !tekst.trim() || !opmerking.trim()) return;
   const tekstAnders = tekst.replace(/\s+/g, " ").trim() !== item.tekst.replace(/\s+/g, " ").trim();
-  const catAnders = categorie && categorie !== item.categorie;
-  if (!tekstAnders && !catAnders) { meld("Er is niets veranderd. Er is niets weggeschreven.", true); return; }
+  const categorie = belofte ? "" : el("bewerk-categorie").value;
+  const catAnders = Boolean(categorie) && categorie !== item.categorie;
+  // Bij een belofte: wie het beloofde. [door:: ] krijgt de voornaam van de persoon.
+  const p = belofte ? stand.personen.get(item.bij) : null;
+  const doorNu = belofte && el("bewerk-wie").value === "ander" ? schoneNaam(p ? p.voornaam : item.door || "") : "";
+  const doorAnders = belofte && Boolean(doorNu) !== Boolean(item.door);
+  if (!tekstAnders && !catAnders && !doorAnders) { meld("Er is niets veranderd. Er is niets weggeschreven.", true); return; }
   const [eerste, ...verder] = opmerking.split(/\r?\n/).filter((r) => r.trim() !== "");
   const notitie = [`Bewerkt: ${eerste}`, ...verder,
     ...(tekstAnders ? [`Was: ${item.tekst}`] : []),
-    ...(catAnders ? [`Categorie was: ${item.categorie || "geen"}`] : [])].join("\n");
+    ...(catAnders ? [`Categorie was: ${item.categorie || "geen"}`] : []),
+    ...(doorAnders ? [`Beloofd door was: ${item.door || "mij"}`] : [])].join("\n");
   el("bewerkknop").disabled = true;
   meld("Bezig met bewaren…");
   try {
     let resultaat;
-    const nieuw = await wijzigBestand("taken.md", sleutel, "Taak bewerkt via de app", (inhoud) => {
+    const bericht = belofte ? "Belofte bewerkt via de app" : "Taak bewerkt via de app";
+    const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) => {
       resultaat = bewerkTaak(inhoud, item.eersteRegel, item.regelnummer, tekstAnders ? tekst : null,
-        catAnders ? categorie : "", nu(), notitie);
+        catAnders ? categorie : "", nu(), notitie, doorAnders ? doorNu : undefined);
       return resultaat.tekst;
     });
-    vervangTaken(nieuw);
+    vervangNa(item.pad, nieuw);
     toon();
-    openDetail(zoekTaak(resultaat.regelnummer));
-    meld("Taak bewerkt.");
+    openDetail(zoekItem(item.pad, resultaat.regelnummer));
+    meld(belofte ? "Belofte bewerkt." : "Taak bewerkt.");
   } catch (fout) {
     meld(fout.message, true);
   } finally {

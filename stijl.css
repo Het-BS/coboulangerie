@@ -505,3 +505,5 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 /* Een taak bewerken: ook dichtgeklapt. */
 .bewerk { margin-top: 1rem; }
 .bewerk summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; padding: 6px 0; }
+/* Een groep velden binnen een formulier, onder elkaar zoals de rest. */
+div.nieuwformulier { display: flex; }
