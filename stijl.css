@@ -549,3 +549,8 @@ div.nieuwformulier { display: flex; }
 .vouw.gevaar > summary { color: var(--te-laat); }
 .vouw[open] { padding-bottom: 12px; }
 .koppelen { margin-bottom: 8px; }
+
+/* Twijfels van app-nakijken, bovenaan Vandaag. */
+#twijfels { margin-bottom: 14px; }
+.twijfels { --kleur: var(--vandaag); }
+.twijfel-knoppen { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }

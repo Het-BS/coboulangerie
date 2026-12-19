@@ -143,8 +143,9 @@ async function leesAlles(sleutel) {
 
 async function leesAllesInEens(sleutel) {
   const blob = "... on Blob { text isTruncated isBinary }";
-  const vraag = `query($eigenaar: String!, $repo: String!, $taken: String!, $agenda: String!, $mensen: String!, $werklijst: String!) {
+  const vraag = `query($eigenaar: String!, $repo: String!, $taken: String!, $agenda: String!, $mensen: String!, $werklijst: String!, $meldingen: String!) {
     repository(owner: $eigenaar, name: $repo) {
+      meldingen: object(expression: $meldingen) { ${blob} }
       taken: object(expression: $taken) { ${blob} }
       agenda: object(expression: $agenda) { ${blob} }
       werklijst: object(expression: $werklijst) { ${blob} }
@@ -159,7 +160,7 @@ async function leesAllesInEens(sleutel) {
       query: vraag,
       variables: {
         eigenaar: KLUIS.eigenaar, repo: KLUIS.repo, taken: `${t}:taken.md`, agenda: `${t}:agenda.md`,
-        mensen: `${t}:mensen`, werklijst: `${t}:paesmans/bns-werklijst.md`,
+        mensen: `${t}:mensen`, werklijst: `${t}:paesmans/bns-werklijst.md`, meldingen: `${t}:${MELDINGEN}`,
       },
     }),
     cache: "no-store",
@@ -186,13 +187,14 @@ async function leesAllesInEens(sleutel) {
       const naam = b.name.slice(0, -3);
       return Promise.resolve(tekst(b.object, `mensen/${b.name}`)).then((x) => [naam, x]).catch(() => [naam, null]);
     });
-  const [taken, agenda, werklijst, notities] = await Promise.all([
+  const [taken, agenda, werklijst, notities, meldingen] = await Promise.all([
     tekst(repo.taken, "taken.md"),
     tekst(repo.agenda, "agenda.md"),
     Promise.resolve(tekst(repo.werklijst, "paesmans/bns-werklijst.md")).catch(() => null),
     Promise.all(mensen),
+    Promise.resolve(tekst(repo.meldingen, MELDINGEN)).catch(() => null),
   ]);
-  return { taken, agenda, mensen: notities, werklijst };
+  return { taken, agenda, mensen: notities, werklijst, meldingen };
 }
 
 // De oude weg: eerst taken, agenda en de lijst met mensen, dan elke notitie apart.
@@ -203,12 +205,13 @@ async function leesAllesLos(sleutel) {
     vraagGitHub("mensen", sleutel, "map"),
   ]);
   const namen = map.filter((b) => b.name.endsWith(".md") && b.name !== "index.md").map((b) => b.name.slice(0, -3));
-  const [mensen, werklijst] = await Promise.all([
+  const [mensen, werklijst, meldingen] = await Promise.all([
     Promise.all(namen.map((naam) =>
       vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => [naam, t]).catch(() => [naam, null]))),
     vraagGitHub("paesmans/bns-werklijst.md", sleutel).catch(() => null),
+    vraagGitHub(MELDINGEN, sleutel).catch(() => null),
   ]);
-  return { taken, agenda, mensen, werklijst };
+  return { taken, agenda, mensen, werklijst, meldingen };
 }
 
 // --- schrijven in de kluis ---------------------------------------------------
@@ -1573,6 +1576,14 @@ function toonVandaag() {
   // Twee kolommen die elk naar beneden lopen: links wat afloopt, rechts de
   // beloftes en waar je op wacht. Op de gsm staan ze onder elkaar.
   const elders = "Die met een termijn tot over een week staan bij Te laat, Vandaag of Deze week.";
+  const twijfels = stand.twijfels || [];
+  el("twijfels").hidden = !twijfels.length;
+  el("twijfels").innerHTML = twijfels.length ? `<div class="kaart vandaag-blok twijfels">
+    <h2>Na te kijken uit de app <span class="aantal">${twijfels.length}</span></h2>
+    <p class="zacht uitleg">Wat de automatische ronde niet zeker wist. Kies, of laat het zo.</p>
+    <ul class="daglijst">${twijfels.map((t, k) => `<li><div class="soort">${ontsnap(t.soort)}${t.pad ? ` · ${ontsnap(t.pad)}` : ""}</div>
+      <div>${ontsnap(twijfelZin(t))}</div>${t.tekst && t.soort !== "anders" ? `<div class="zacht klein">${ontsnap(t.tekst)}</div>` : ""}
+      <div class="twijfel-knoppen">${twijfelKnoppen(t, k)}</div></li>`).join("")}</ul></div>` : "";
   el("vandaag-blokken").innerHTML = `<div class="vandaag-kolom">${[
     vandaagBlok("Te laat", "te-laat", teLaat, "Niets te laat."),
     vandaagBlok("Vandaag", "vandaag", vandaagItems, "Niets dat vandaag afloopt."),
@@ -2101,6 +2112,7 @@ async function laad() {
     // De persoonsnotities en de werklijst: lukt er één niet, dan valt alleen die weg.
     const gelezen = await leesAlles(sleutel);
     const { taken, agenda } = gelezen;
+    stand.twijfels = leesTwijfels(gelezen.meldingen || "");
     const notities = gelezen.mensen;
     const mensen = new Set(notities.map(([naam]) => naam));
     stand.mensen = mensen;
@@ -2291,6 +2303,114 @@ function meldingOpdracht(opdracht) {
   return { soort: "melding", pad: MELDINGEN, bericht: "Melding in de inbox via de app",
     args: { regel: meldingRegel(opdracht.moment, opdracht.melding, opdracht.pad, opdracht.meldTekst) },
     beschrijving: `melding in de inbox over ${opdracht.beschrijving}` };
+}
+
+// --- twijfels van app-nakijken -----------------------------------------------------------------
+//
+// Wat de skill app-nakijken niet zeker wist, staat onder "## Twijfels" in
+// inbox/nieuw-uit-de-app.md, één regel per geval in een vaste vorm:
+// "- datum · soort · bestand · tekst · naam · kandidaten". De app toont ze op
+// Vandaag met een knop om ze op te lossen; daarna haalt ze de regel weg.
+
+function leesTwijfels(markdown) {
+  const regels = markdown.split(/\r?\n/);
+  const kop = regels.findIndex((r) => /^## Twijfels\s*$/.test(r));
+  if (kop === -1) return [];
+  const uit = [];
+  for (let i = kop + 1; i < regels.length && !/^#{1,2} /.test(regels[i]); i++) {
+    if (!/^- /.test(regels[i])) continue;
+    const delen = regels[i].slice(2).split(" · ").map((d) => d.trim());
+    const vast = delen.length >= 5 && ["dubbel", "spelling", "geen notitie", "velden"].includes(delen[1]);
+    uit.push(vast ? {
+      regel: regels[i], datum: delen[0], soort: delen[1], pad: delen[2], tekst: delen[3], naam: delen[4],
+      kandidaten: (delen[5] || "").split(",").map((k) => k.trim()).filter(Boolean),
+    } : { regel: regels[i], soort: "anders", tekst: regels[i].slice(2) });
+  }
+  return uit;
+}
+
+// Haalt een of meer twijfels weg; de eerste moet er nog staan.
+function haalTwijfelWeg(markdown, ...weg) {
+  const regels = markdown.split("\n");
+  if (!regels.includes(weg[0])) throw new Error("Die twijfel staat er niet meer. Vernieuw eerst.");
+  return regels.filter((r) => !weg.includes(r)).join("\n");
+}
+
+// Twijfels over dezelfde naam in hetzelfde item zijn samen opgelost.
+function verwanteTwijfels(t) {
+  return [t.regel, ...(stand.twijfels || [])
+    .filter((x) => x.regel !== t.regel && x.pad && x.pad === t.pad && x.tekst === t.tekst && x.naam === t.naam)
+    .map((x) => x.regel)];
+}
+
+// Het open item waar een twijfel over gaat: in dat bestand, met een tekst die
+// zo begint.
+function itemVanTwijfel(t) {
+  if (!t.pad || !t.tekst) return -1;
+  const begin = plat(t.tekst.replace(/…$/, "").replace(/\s+/g, " ").trim());
+  return stand.items.findIndex((i) => !i.af && i.pad === t.pad &&
+    plat(kaal(i.tekst).replace(/\s+/g, " ")).startsWith(begin));
+}
+
+async function losTwijfelOp(index, actie, bestand) {
+  const t = (stand.twijfels || [])[index];
+  const sleutel = leesSleutel();
+  if (!t || !sleutel) return;
+  try {
+    if (actie === "koppel") {
+      const item = itemVanTwijfel(t);
+      if (item === -1) throw new Error("De taak of afspraak waar de twijfel over gaat, staat er niet meer zo.");
+      await bewaarKoppeling(item, t.naam, bestand);
+      sluitDetail();
+    } else if (actie === "persoon") {
+      openPersoon(t.naam, itemVanTwijfel(t));
+      stand.twijfelNaPersoon = verwanteTwijfels(t);
+      return;
+    } else if (actie === "open") {
+      const item = itemVanTwijfel(t);
+      if (item === -1) throw new Error("De taak waar de twijfel over gaat, staat er niet meer zo.");
+      openDetail(item);
+      return;
+    }
+    await haalTwijfelRegelWeg(sleutel, ...(actie === "koppel" ? verwanteTwijfels(t) : [t.regel]));
+  } catch (fout) {
+    meld(fout.message, true);
+  }
+}
+
+async function haalTwijfelRegelWeg(sleutel, ...regels) {
+  const nieuw = await wijzigBestand(MELDINGEN, sleutel, "Twijfel opgelost via de app", (inhoud) => haalTwijfelWeg(inhoud, ...regels));
+  stand.twijfels = leesTwijfels(nieuw);
+  toon();
+}
+
+function twijfelKnoppen(t, index) {
+  const naam = (b) => { const p = stand.personen.get(b); return p ? p.titel : b; };
+  const knop = (actie, tekst, bestand = "") =>
+    `<button type="button" class="knop knop-tweede" data-twijfel="${index}" data-actie="${actie}" data-bestand="${ontsnap(bestand)}">${ontsnap(tekst)}</button>`;
+  const knoppen = [];
+  if (t.soort === "dubbel" || t.soort === "spelling") {
+    for (const b of t.kandidaten.filter((k) => stand.personen.has(k))) knoppen.push(knop("koppel", `${t.naam} is ${naam(b)}`, b));
+  }
+  if (t.soort === "geen notitie" || t.soort === "spelling") knoppen.push(knop("persoon", `Notitie voor ${t.naam}`));
+  if (t.soort === "velden") knoppen.push(knop("open", "Taak openen"));
+  knoppen.push(`<button type="button" class="knop-link" data-twijfel="${index}" data-actie="laat">Laat zo</button>`);
+  return knoppen.join("");
+}
+
+function twijfelZin(t) {
+  if (t.soort === "dubbel") return `"${t.naam}" kan meer dan één persoon zijn.`;
+  if (t.soort === "spelling") return `"${t.naam}": anders geschreven dan in mensen/?`;
+  if (t.soort === "geen notitie") return `"${t.naam}" heeft geen notitie in mensen/.`;
+  if (t.soort === "velden") return `Er ontbreekt iets: ${t.naam}.`;
+  return t.tekst;
+}
+
+// Na een notitie voor iemand nieuw: de twijfel waar ze vandaan kwam, weg.
+async function naPersoonVanTwijfel() {
+  const regels = stand.twijfelNaPersoon;
+  stand.twijfelNaPersoon = null;
+  if (regels && regels.length) await haalTwijfelRegelWeg(leesSleutel(), ...regels).catch((fout) => meld(fout.message, true));
 }
 
 // Na een nieuwe taak, afspraak, belofte of vraag: de melding. Zonder bereik
@@ -2878,7 +2998,9 @@ function openPersoon(vooraf = "", koppelItem = -1) {
 }
 
 function sluitPersoon() {
+  if (el("persoon").hidden) return;
   el("persoon").hidden = true;
+  stand.twijfelNaPersoon = null;
   verbergSluier();
 }
 
@@ -2904,7 +3026,9 @@ async function bewaarPersoon() {
     stand.personen.set(bestand, leesPersoon(inhoud, bestand));
     stand.bronnen.set(`mensen/${bestand}.md`, inhoud);
     vulNamen();
+    const twijfel = stand.twijfelNaPersoon;
     sluitPersoon();
+    stand.twijfelNaPersoon = twijfel;
     const p = stand.personen.get(bestand);
     // Kwam je van een taak of afspraak, koppel de naam daar dan meteen.
     const index = Number(el("persoon-formulier").dataset.koppel);
@@ -2912,11 +3036,13 @@ async function bewaarPersoon() {
     const zoals = item && [p.titel, p.voornaam].find((n) => naamPatroon(n).test(kaalBlok(item)));
     if (zoals) {
       await bewaarKoppeling(index, zoals, bestand);
+      sluitDetail();
       meld(`Notitie voor ${p.titel} aangemaakt, en gekoppeld.`);
     } else {
       toon();
       meld(`Notitie voor ${p.titel} aangemaakt in mensen/${bestand}.md.`);
     }
+    await naPersoonVanTwijfel();
   } catch (fout) {
     meld(fout.message, true);
   } finally {
@@ -3726,7 +3852,7 @@ async function openTerugblik() {
   const doel = el("terugblik-inhoud");
   doel.innerHTML = `<p class="zacht">Bezig met lezen…</p>`;
   try {
-    const commits = (await leesWeek(leesSleutel())).filter((c) => !/^Melding in de inbox via de app/.test(c.bericht));
+    const commits = (await leesWeek(leesSleutel())).filter((c) => !/^(Melding in de inbox|Twijfel opgelost) via de app/.test(c.bericht));
     stand.week = commits;
     const viaApp = commits.filter((c) => c.soort);
     const anders = commits.length - viaApp.length;
@@ -4042,6 +4168,16 @@ document.addEventListener("keydown", (g) => {
   sluitPersoon();
 });
 el("terugblik-open").addEventListener("click", openTerugblik);
+el("twijfels").addEventListener("click", (g) => {
+  const knop = g.target.closest("[data-twijfel]");
+  if (!knop) return;
+  if (knop.dataset.actie === "laat") {
+    const t = (stand.twijfels || [])[Number(knop.dataset.twijfel)];
+    if (t) haalTwijfelRegelWeg(leesSleutel(), t.regel).catch((fout) => meld(fout.message, true));
+    return;
+  }
+  losTwijfelOp(Number(knop.dataset.twijfel), knop.dataset.actie, knop.dataset.bestand);
+});
 el("terugblik-sluiten").addEventListener("click", sluitTerugblik);
 el("terugblik-inhoud").addEventListener("toggle", (g) => {
   if (g.target.open && g.target.dataset.terugblik) toonTerugblikSoort(g.target.dataset.terugblik);

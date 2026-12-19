@@ -247,6 +247,15 @@ alleen code: de gegevens blijven in de kluis.
   koppelen, twijfels noteren, en de regel weghalen. Zonder bereik wacht de
   melding mee; lukt ze om een andere reden niet, dan is wat je toevoegde toch
   bewaard. De terugblik telt deze meldingen niet.
+- Twijfels oplossen: wat `app-nakijken` niet zeker wist, staat onder
+  `## Twijfels` in `inbox/nieuw-uit-de-app.md`, in de vorm
+  `- datum · soort · bestand · tekst · naam · kandidaten`. Bovenaan Vandaag
+  staat dan "Na te kijken uit de app", met per twijfel een knop: "Tom is Tom
+  Smeyers" (koppelen), "Notitie voor Lies" (een nieuwe notitie, daarna
+  gekoppeld), "Taak openen" (als er een categorie of einddatum ontbreekt), of
+  "Laat zo". Daarna haalt de app de twijfel weg, en ook de andere twijfels
+  over dezelfde naam in hetzelfde item. Een twijfel in gewone woorden heeft
+  alleen "Laat zo".
 - Namen koppelen aan `mensen/`: een naam die bij precies één notitie hoort
   (de volledige naam, een alias, of de voornaam als niemand anders hem heeft),
   met een hoofdletter en als los woord, wordt een link. "Jannick" wordt

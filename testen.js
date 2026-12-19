@@ -544,6 +544,21 @@ test("nieuwePersoon: uit het sjabloon, met naam, datum, bedrijf en herkomst", ()
   gelijk(app("persoonBestand")("Michaël Vanzeir"), "michael-vanzeir");
 });
 
+test("leesTwijfels: vaste vorm en gewone zinnen; weghalen en terugvinden", () => {
+  const md = regels("# Nieuw uit de app", "", "## Na te kijken", "", "## Twijfels", "",
+    "- 2026-12-19 · dubbel · taken.md · Tom bellen over de offerte · Tom · tom-a, tom-b",
+    "- 2026-12-19 · geen notitie · agenda.md · Overleg met Lies om 10u · Lies · ",
+    "- Iets wat niet in een vakje past", "");
+  const t = app("leesTwijfels")(md);
+  gelijk(t.map((x) => [x.soort, x.naam, x.kandidaten]), [["dubbel", "Tom", ["tom-a", "tom-b"]], ["geen notitie", "Lies", []], ["anders", undefined, undefined]]);
+  gelijk(app("haalTwijfelWeg")(md, t[1].regel).includes("Lies"), false);
+  gooit(() => app("haalTwijfelWeg")(md, "- bestaat niet"), "staat er niet meer");
+  const stand = app("stand");
+  stand.items = app("leesLijst")(regels("- [ ] [[x|Tom]] bellen over de offerte, liefst voor kerst [cat:: BNS] [due:: 2026-12-22]"), "taak", new Set())
+    .map((i) => ({ ...i, pad: "taken.md" }));
+  gelijk(app("itemVanTwijfel")(t[0]), 0);
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);
