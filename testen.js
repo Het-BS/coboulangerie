@@ -1,0 +1,324 @@
+// Tests voor wat de app in de kluis schrijft. Geen bibliotheken, geen bouwstap:
+//
+//     node testen.js
+//
+// app.js draait hier zonder browser: de pagina en de opslag zijn nagebootst,
+// en "vandaag" staat vast op zaterdag 19 december 2026, 10:00. De voorbeelden
+// zijn verzonnen; er staan geen gegevens uit de kluis in deze repo.
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+// --- app.js laden ----------------------------------------------------------------------
+
+// Een element dat alles slikt: elke eigenschap bestaat, elke methode werkt.
+function nep() {
+  const opgeslagen = {};
+  const doel = function () { return nep(); };
+  return new Proxy(doel, {
+    get(_, sleutel) {
+      if (sleutel in opgeslagen) return opgeslagen[sleutel];
+      if (sleutel === Symbol.toPrimitive) return () => "";
+      if (sleutel === "value" || sleutel === "textContent" || sleutel === "innerHTML") return "";
+      return nep();
+    },
+    set(_, sleutel, waarde) { opgeslagen[sleutel] = waarde; return true; },
+    apply() { return nep(); },
+  });
+}
+
+const NU = new Date(2026, 11, 19, 10, 0);
+class VasteDatum extends Date {
+  constructor(...args) { if (args.length) super(...args); else super(NU.getTime()); }
+  static now() { return NU.getTime(); }
+}
+
+const context = vm.createContext({
+  Date: VasteDatum,
+  document: nep(),
+  window: nep(),
+  location: { hash: "" },
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  CSS: { escape: (t) => t },
+  fetch: () => Promise.reject(new Error("Geen netwerk in de tests.")),
+  console,
+  TextEncoder,
+  TextDecoder,
+  btoa: (t) => Buffer.from(t, "binary").toString("base64"),
+  atob: (t) => Buffer.from(t, "base64").toString("binary"),
+});
+vm.runInContext(fs.readFileSync(path.join(__dirname, "app.js"), "utf8"), context, { filename: "app.js" });
+const app = (naam) => vm.runInContext(naam, context);
+
+// --- een klein kader ---------------------------------------------------------------------
+
+let geslaagd = 0;
+const mislukt = [];
+
+function test(naam, doe) {
+  try {
+    doe();
+    geslaagd++;
+  } catch (fout) {
+    mislukt.push(`✗ ${naam}\n  ${fout.message.replace(/\n/g, "\n  ")}`);
+  }
+}
+
+function gelijk(echt, verwacht, wat = "") {
+  const a = typeof echt === "string" ? echt : JSON.stringify(echt);
+  const b = typeof verwacht === "string" ? verwacht : JSON.stringify(verwacht);
+  if (a !== b) throw new Error(`${wat ? `${wat}: ` : ""}verwacht\n${b}\nmaar kreeg\n${a}`);
+}
+
+function gooit(doe, stuk) {
+  try { doe(); } catch (fout) {
+    if (!fout.message.includes(stuk)) throw new Error(`Verkeerde fout: ${fout.message}`);
+    return;
+  }
+  throw new Error(`Er had een fout moeten komen met "${stuk}".`);
+}
+
+const regels = (...r) => r.join("\n");
+
+// --- voorbeelden ---------------------------------------------------------------------------
+
+const TAKEN = regels(
+  "# Taken",
+  "",
+  "## Open",
+  "",
+  "- [ ] Leverancier bellen over de offerte. Zie [[notitie-x]] — 2026-12-10, eigen",
+  "      zeggen, in gesprek.",
+  "      Verplaatst naar 17/12 — 2026-12-15, eigen zeggen, in gesprek",
+  "      [cat:: Paesmans] [due:: 2026-12-21]",
+  "      - Notitie 2026-12-16 09:00, via de app: Voicemail",
+  "      - Notitie 2026-12-17 11:30, via de app: Teruggebeld,",
+  "        hij stuurt ze maandag",
+  "- [ ] Printer nakijken — 2026-12-18, eigen zeggen, via de app [cat:: BNS] [due:: 2026-12-23]",
+  "",
+);
+const LEVERANCIER = "- [ ] Leverancier bellen over de offerte. Zie [[notitie-x]] — 2026-12-10, eigen";
+const PRINTER = "- [ ] Printer nakijken — 2026-12-18, eigen zeggen, via de app [cat:: BNS] [due:: 2026-12-23]";
+
+const AGENDA = regels(
+  "# Agenda",
+  "",
+  "## Wat eraan komt",
+  "",
+  "- [ ] Om 14u overleg in Hasselt met [[jan-peeters|Jan]] — 2026-12-17, eigen zeggen",
+  "      [due:: 2026-12-22]",
+  "- [ ] Levering van de switchen — 2026-12-17, eigen zeggen [due:: 2026-12-28]",
+  "",
+  "<!-- Op 2026-12-10 weggehaald, eigen zeggen, in gesprek: iets ouds. -->",
+  "",
+);
+const OVERLEG = "- [ ] Om 14u overleg in Hasselt met [[jan-peeters|Jan]] — 2026-12-17, eigen zeggen";
+
+const PERSOON = regels(
+  "# Jan Peeters",
+  "",
+  "## Afspraken",
+  "",
+  "<!-- Uitleg uit het sjabloon. -->",
+  "",
+  "- [ ] Offerte sturen — 2026-12-10, eigen zeggen [door:: Jan]",
+  "- [ ] Prijzen nakijken — 2026-12-12, eigen zeggen [due:: 2026-12-24]",
+  "",
+  "## Waarnemingen",
+  "",
+);
+const OFFERTE = "- [ ] Offerte sturen — 2026-12-10, eigen zeggen [door:: Jan]";
+
+const blok = (tekst, eerste) => {
+  const r = tekst.split("\n");
+  const i = r.indexOf(eerste);
+  let j = i + 1;
+  while (j < r.length && /^\s+\S/.test(r[j])) j++;
+  return r.slice(i, j).join("\n");
+};
+
+// --- lezen ------------------------------------------------------------------------------------
+
+test("leesLijst: tekst, herkomst, velden en notities", () => {
+  const [t] = app("leesLijst")(TAKEN, "taak", new Set());
+  gelijk(t.tekst, "Leverancier bellen over de offerte. Zie [[notitie-x]]");
+  gelijk(t.categorie, "Paesmans");
+  gelijk(t.termijn, "2026-12-21");
+  gelijk(t.notities.map((n) => n.tekst), ["Voicemail", "Teruggebeld,\nhij stuurt ze maandag"]);
+});
+
+test("leesLijst: een commentaar in een blok is geen tekst", () => {
+  const md = regels("- [ ] Iets [cat:: BNS] [due:: 2026-12-20]",
+    "      <!-- Notitie 2026-12-16 09:00 weggehaald x, eigen zeggen, via de app: weg. Was: oud -->");
+  const [t] = app("leesLijst")(md, "taak", new Set());
+  gelijk(t.tekst, "Iets");
+  gelijk(t.notities.length, 0);
+});
+
+// --- taken -----------------------------------------------------------------------------------
+
+test("vinkAf en maakOngedaan: heen en terug", () => {
+  const af = app("vinkAf")(TAKEN, PRINTER, 12, "2026-12-19");
+  gelijk(af.eersteRegel, "- [x] Printer nakijken — 2026-12-18, eigen zeggen, via de app ✅ 2026-12-19 [cat:: BNS] [due:: 2026-12-23]");
+  gelijk(app("maakOngedaan")(af.tekst, af.eersteRegel, af.regelnummer).tekst, TAKEN);
+});
+
+test("voegNotitieToe: letterlijk, lege regels vallen weg", () => {
+  const r = app("voegNotitieToe")(TAKEN, PRINTER, 12, "2026-12-19 10:00", "Eerste\n\nTweede");
+  gelijk(blok(r.tekst, PRINTER), regels(PRINTER,
+    "      - Notitie 2026-12-19 10:00, via de app: Eerste",
+    "        Tweede"));
+});
+
+test("zetWacht: erbij en weer weg", () => {
+  const r = app("zetWacht")(TAKEN, PRINTER, 12, "Tom");
+  gelijk(r.eersteRegel, "- [ ] Printer nakijken — 2026-12-18, eigen zeggen, via de app [wacht:: Tom] [cat:: BNS] [due:: 2026-12-23]");
+  gelijk(app("zetWacht")(r.tekst, r.eersteRegel, 12, "").tekst, TAKEN);
+});
+
+test("voegTaakToe: na de laatste taak, boven een commentaar", () => {
+  const md = regels("## Open", "", PRINTER, "", "<!-- Op x weggehaald -->", "");
+  const r = app("voegTaakToe")(md, "Nieuw", "BNS", "2026-12-30", "2026-12-19");
+  gelijk(r.tekst, regels("## Open", "", PRINTER,
+    "- [ ] Nieuw — 2026-12-19, eigen zeggen, via de app [cat:: BNS] [due:: 2026-12-30]",
+    "", "<!-- Op x weggehaald -->", ""));
+  gelijk(r.regelnummer, 4);
+});
+
+test("verplaats: nieuwe [due:: ] en een notitie met de oude datum", () => {
+  const zin = app("verplaatsZin")("2026-12-23", "2027-01-05", "Paul is ziek");
+  const r = app("verplaats")(TAKEN, PRINTER, 12, "2027-01-05", "2026-12-19 10:00", zin);
+  gelijk(blok(r.tekst, r.eersteRegel), regels(
+    "- [ ] Printer nakijken — 2026-12-18, eigen zeggen, via de app [cat:: BNS] [due:: 2027-01-05]",
+    "      - Notitie 2026-12-19 10:00, via de app: Verplaatst van woensdag 23/12 naar dinsdag 5/1/2027: Paul is ziek"));
+  gooit(() => app("verplaats")(TAKEN, PRINTER, 12, "2027-01-05", "x", " "), "waarom");
+});
+
+test("bewerkTaak: alleen de tekst vóór de herkomst verandert", () => {
+  const r = app("bewerkTaak")(TAKEN, LEVERANCIER, 5, "Leverancier mailen.", "", "2026-12-19 10:00", "Bewerkt: liever mail");
+  gelijk(blok(r.tekst, r.eersteRegel), regels(
+    "- [ ] Leverancier mailen. — 2026-12-10, eigen",
+    "      zeggen, in gesprek.",
+    "      Verplaatst naar 17/12 — 2026-12-15, eigen zeggen, in gesprek",
+    "      [cat:: Paesmans] [due:: 2026-12-21]",
+    "      - Notitie 2026-12-16 09:00, via de app: Voicemail",
+    "      - Notitie 2026-12-17 11:30, via de app: Teruggebeld,",
+    "        hij stuurt ze maandag",
+    "      - Notitie 2026-12-19 10:00, via de app: Bewerkt: liever mail"));
+});
+
+test("bewerkTaak: alleen de categorie laat de regels staan", () => {
+  const r = app("bewerkTaak")(TAKEN, PRINTER, 12, null, "Paesmans", "x", "Bewerkt: y");
+  gelijk(r.eersteRegel, PRINTER.replace("BNS", "Paesmans"));
+});
+
+test("bewerkNotitie: de datum blijft, de oude tekst komt eronder", () => {
+  let r = app("bewerkNotitie")(TAKEN, LEVERANCIER, 5, 1, "Hij stuurt ze dinsdag", "2026-12-19 10:00");
+  r = app("bewerkNotitie")(r.tekst, r.eersteRegel, r.regelnummer, 1, "Hij stuurt ze woensdag", "2026-12-19 10:05");
+  gelijk(blok(r.tekst, LEVERANCIER).split("\n").slice(5).join("\n"), regels(
+    "      - Notitie 2026-12-17 11:30, via de app: Hij stuurt ze woensdag",
+    "        (Bewerkt 2026-12-19 10:00. Was: Teruggebeld, / hij stuurt ze maandag)",
+    "        (Bewerkt 2026-12-19 10:05. Was: Hij stuurt ze dinsdag)"));
+  gelijk(app("leesLijst")(r.tekst, "taak", new Set())[0].notities[1].tekst.split("\n")[0], "Hij stuurt ze woensdag");
+});
+
+test("verwijderNotitie: een commentaar onderaan, en afvinken werkt nog", () => {
+  const r = app("verwijderNotitie")(TAKEN, LEVERANCIER, 5, 0, "Niet nodig", "2026-12-19 10:00");
+  const b = blok(r.tekst, LEVERANCIER).split("\n");
+  gelijk(b[b.length - 1], "      <!-- Notitie 2026-12-16 09:00 weggehaald 2026-12-19 10:00, eigen zeggen, via de app: Niet nodig. Was: Voicemail -->");
+  const af = app("vinkAf")(r.tekst, r.eersteRegel, r.regelnummer, "2026-12-19");
+  gelijk(af.tekst.includes("✅ 2026-12-19 [cat:: Paesmans]"), true);
+  gelijk(app("leesLijst")(r.tekst, "taak", new Set())[0].notities.length, 1);
+});
+
+test("verwijderVinkje: een taak gaat in een commentaar, ook met --> erin", () => {
+  const md = regels("## Open", "", PRINTER, "      - Notitie 2026-12-18 09:00, via de app: a --> b", "");
+  const uit = app("verwijderVinkje")(md, PRINTER, 3, "2026-12-19 10:00", "Dubbel", /^## Open\s*$/);
+  gelijk(uit, regels("## Open", "",
+    "<!-- Op 2026-12-19 10:00 weggehaald, eigen zeggen, via de app: Dubbel",
+    "     Wat er stond:",
+    `     ${PRINTER}`,
+    "           - Notitie 2026-12-18 09:00, via de app: a ‑‑> b -->",
+    ""));
+});
+
+// --- afspraken -------------------------------------------------------------------------------
+
+test("voegAfspraakToe: na de laatste afspraak, boven de commentaren", () => {
+  const uit = app("voegAfspraakToe")(AGENDA, ["- [ ] Nieuw [due:: 2026-12-30]"]);
+  gelijk(uit.split("\n").slice(6, 10), ["- [ ] Levering van de switchen — 2026-12-17, eigen zeggen [due:: 2026-12-28]",
+    "- [ ] Nieuw [due:: 2026-12-30]", "", "<!-- Op 2026-12-10 weggehaald, eigen zeggen, in gesprek: iets ouds. -->"]);
+});
+
+test("verwijderVinkje: een afspraak boven de oudere commentaren", () => {
+  const uit = app("verwijderVinkje")(AGENDA, OVERLEG, 5, "2026-12-19 10:00", "Afgezegd", /^## Wat eraan komt\s*$/);
+  gelijk(uit.split("\n").slice(4, 12), [
+    "- [ ] Levering van de switchen — 2026-12-17, eigen zeggen [due:: 2026-12-28]",
+    "",
+    "<!-- Op 2026-12-19 10:00 weggehaald, eigen zeggen, via de app: Afgezegd",
+    "     Wat er stond:",
+    `     ${OVERLEG}`,
+    "           [due:: 2026-12-22] -->",
+    "",
+    "<!-- Op 2026-12-10 weggehaald, eigen zeggen, in gesprek: iets ouds. -->"]);
+});
+
+// --- beloftes --------------------------------------------------------------------------------
+
+test("leesBeloftes: met regelnummers in het hele bestand", () => {
+  const b = app("leesBeloftes")(PERSOON, "jan-peeters", new Set(["jan-peeters"]));
+  gelijk(b.map((i) => [i.regelnummer, i.door, i.termijn]), [[7, "Jan", null], [8, null, "2026-12-24"]]);
+});
+
+test("voegBelofteToe: na de laatste belofte", () => {
+  const uit = app("voegBelofteToe")(PERSOON, ["- [ ] Nieuw"]);
+  gelijk(uit.split("\n").slice(6, 10), [OFFERTE, "- [ ] Prijzen nakijken — 2026-12-12, eigen zeggen [due:: 2026-12-24]", "- [ ] Nieuw", ""]);
+});
+
+test("bewerkTaak bij een belofte: [door:: ] weg en weer erbij", () => {
+  let r = app("bewerkTaak")(PERSOON, OFFERTE, 7, null, "", "x", "Bewerkt: ik", "");
+  gelijk(r.eersteRegel, "- [ ] Offerte sturen — 2026-12-10, eigen zeggen");
+  const prijzen = "- [ ] Prijzen nakijken — 2026-12-12, eigen zeggen [due:: 2026-12-24]";
+  r = app("bewerkTaak")(PERSOON, prijzen, 8, null, "", "x", "Bewerkt: Jan", "Jan");
+  gelijk(r.eersteRegel, "- [ ] Prijzen nakijken — 2026-12-12, eigen zeggen [door:: Jan] [due:: 2026-12-24]");
+});
+
+test("verplaats: een belofte zonder einddatum krijgt er een", () => {
+  const r = app("verplaats")(PERSOON, OFFERTE, 7, "2026-12-23", "x",
+    app("verplaatsZin")(null, "2026-12-23", "Voor kerst"));
+  gelijk(blok(r.tekst, r.eersteRegel), regels(`${OFFERTE} [due:: 2026-12-23]`,
+    "      - Notitie x, via de app: Einddatum woensdag 23/12: Voor kerst"));
+});
+
+// --- gedachten -------------------------------------------------------------------------------
+
+const GEDACHTEN = regels("# Gedachten uit de app", "", "Uitleg.", "",
+  "## 2026-12-19 08:00", "", "Ik moet Janik bellen", "over de switchen", "",
+  "## 2026-12-19 09:00", "", "Tweede", "");
+
+test("bewerkGedachte en verwijderGedachte", () => {
+  let t = app("bewerkGedachte")(GEDACHTEN, 0, "2026-12-19 08:00", "Ik moet Jannick bellen", "Verkeerd verstaan", "2026-12-19 10:00");
+  gelijk(app("leesGedachten")(t).map((g) => [g.tekst, g.geschiedenis.length]), [["Ik moet Jannick bellen", 1], ["Tweede", 0]]);
+  t = app("verwijderGedachte")(t, 0, "2026-12-19 08:00", "Al gedaan", "2026-12-19 10:05");
+  gelijk(app("leesGedachten")(t).map((g) => g.moment), ["2026-12-19 09:00"]);
+  gelijk(t.split("\n").slice(4, 6), [
+    "<!-- Gedachte van 2026-12-19 08:00 weggehaald 2026-12-19 10:05, eigen zeggen, via de app: Al gedaan. Was: Ik moet Jannick bellen -->",
+    "<!-- Bewerkt 2026-12-19 10:00, eigen zeggen, via de app: Verkeerd verstaan. Was: Ik moet Janik bellen / over de switchen -->"]);
+  gooit(() => app("bewerkGedachte")(t, 0, "2026-12-19 08:00", "x", "y", "z"), "niet meer zo");
+});
+
+// --- snel invoeren ---------------------------------------------------------------------------
+
+test("leesSnel: categorie, wacht en datum op het einde", () => {
+  gelijk(app("leesSnel")("Paul bellen over de printers #bns @Tom ma"),
+    { tekst: "Paul bellen over de printers", categorie: "BNS", termijn: "2026-12-21", wacht: "Tom" });
+  gelijk(app("leesSnel")("Iets tegen volgende week #p").termijn, "2026-12-21");
+  gelijk(app("leesSnel")("Iets 5/1").termijn, "2027-01-05");
+});
+
+// --- uitslag ---------------------------------------------------------------------------------
+
+for (const m of mislukt) console.log(m);
+console.log(`${geslaagd} geslaagd, ${mislukt.length} mislukt.`);
+process.exitCode = mislukt.length ? 1 : 0;

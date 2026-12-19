@@ -13,7 +13,10 @@ en gelden hier ook, vooral deze:
   na bij `verwerken` en zet ze pas dan in de dagnotitie.
 - **Geen gegevens uit de kluis in deze repo.** Ze is openbaar.
 - **Geen bibliotheken en geen bouwstap.** Drie bestanden die zo draaien,
-  plus het icoon (`icoon.svg` en twee PNG's daaruit).
+  plus het icoon (`icoon.svg` en twee PNG's daaruit). Daarnaast `testen.js`,
+  dat niet in de app zit: draai `node testen.js` na elke wijziging aan wat de
+  app schrijft, en voeg een test toe voor wat er nieuw bij komt. De
+  voorbeelden erin zijn verzonnen, nooit uit de kluis.
 
 Schrijven in de kluis gebeurt op `main`, en altijd op een vers gelezen versie
 van het bestand. Afvinken wordt `- [ ]` naar `- [x]`, met `✅ JJJJ-MM-DD` vlak
