@@ -38,6 +38,12 @@ alleen code: de gegevens blijven in de kluis.
   40 één voor één. Gedachten vindt het niet.
 - Tegels met wat te laat is, vandaag, deze week, de afspraken van deze week,
   en wat stilligt.
+- Het detailpaneel: bovenaan de knoppen (Afvinken, In mijn agenda,
+  Nabellen), bij een afspraak meteen de voorbereiding, dan de velden, de
+  volledige tekst en de herkomst. Daaronder de functies, elk dichtgeklapt:
+  Notities (met het aantal), Verplaatsen (met de datum), Wacht op een ander
+  (met de naam), Bewerken en Verwijderen. Na een notitie of een verplaatsing
+  blijven ze zoals ze stonden; bij een ander item gaan ze weer dicht.
 - Liggengebleven: een open taak of belofte ligt stil als de nieuwste datum in
   haar blok 14 dagen of ouder is. Die datum komt uit de herkomst, een latere
   regel of een notitie; de einddatum, het ✅ en datums na vandaag tellen niet.

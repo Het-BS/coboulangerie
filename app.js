@@ -1591,6 +1591,13 @@ function openDetail(index) {
   const i = stand.items[index];
   if (!i) return;
   el("detail-melding").innerHTML = "";
+  // De blokken zijn dichtgeklapt bij een ander item; blijft het hetzelfde
+  // (na een notitie of een verplaatsing), dan blijven ze zoals ze waren.
+  const sleutel = `${i.pad}#${i.regelnummer}`;
+  if (el("detail").dataset.sleutel !== sleutel) {
+    ["notities-blok", "verplaats-blok", "wacht-blok", "bewerk-blok", "verwijder-blok"].forEach((id) => { el(id).open = false; });
+  }
+  el("detail").dataset.sleutel = sleutel;
   el("detail-cat").innerHTML = soortBadge(i);
   el("detail-titel").textContent = i.onderwerp;
   el("detail-datum").textContent = i.termijn ? `${korteDatum(i.termijn)} (${relatief(i.termijn)})` : "—";
@@ -1636,7 +1643,6 @@ function openDetail(index) {
     (i.bron === "afspraak" ? " Het uur staat in de tekst; dat pas je aan met Afspraak bewerken." : "");
   const isBelofte = i.bron === "belofte" && !i.af;
   el("bewerk-blok").hidden = !BEWERK_BERICHT[i.bron] || i.af;
-  el("bewerk-blok").open = false;
   el("bewerk-titel").textContent = { taak: "Taak bewerken", belofte: "Belofte bewerken", afspraak: "Afspraak bewerken",
     vraag: "Vraag bewerken" }[i.bron] || "";
   el("bewerk-tekst").value = i.tekst || "";
@@ -1655,13 +1661,15 @@ function openDetail(index) {
     "in een commentaar onder, met je opmerking, zoals de kluis dat zelf doet." +
     (i.bron === "taak" ? " Bij sessie gaat het mee naar de sessienotitie." : "") +
     (i.bron === "vraag" ? " Kreeg je een antwoord, beantwoord ze dan liever." : " Is ze gedaan, vink ze dan liever af.");
-  el("verwijder-blok").open = false;
   el("verwijder-reden").value = "";
   el("verwijderformulier").dataset.item = String(index);
   // Notities bij een open taak, belofte of afspraak: tonen en toevoegen.
   el("notities-blok").hidden = !verplaatsbaar && !isVraag;
   el("wacht-blok").hidden = !isTaak;
   el("wacht-stand").textContent = i.wacht ? `Je wacht op ${i.wacht}.` : "Je wacht hier op niemand.";
+  el("wacht-kort").textContent = i.wacht || "";
+  el("verplaats-kort").textContent = i.termijn ? korteDatum(i.termijn) : "";
+  el("notities-aantal").textContent = (i.notities || []).length ? String(i.notities.length) : "";
   el("wachtveld").value = "";
   el("wachtknop").textContent = i.wacht ? "Iemand anders" : "Wacht op";
   el("wacht-weg").hidden = !i.wacht;

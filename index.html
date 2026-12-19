@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-20k">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-20l">
 </head>
 <body>
   <header class="balk">
@@ -147,6 +147,7 @@
       <textarea id="antwoordveld" rows="2" placeholder="Wat je te horen kreeg. Komt letterlijk als notitie onder de vraag."></textarea>
       <button type="submit" class="knop" id="antwoordknop">✓ Beantwoord</button>
     </form>
+    <div id="voorbereiding" hidden></div>
     <dl class="velden">
       <dt>Einddatum</dt><dd id="detail-datum"></dd>
       <dt>Persoon</dt><dd id="detail-persoon"></dd>
@@ -158,18 +159,17 @@
     <p id="detail-tekst"></p>
     <h3>Herkomst</h3>
     <p id="detail-herkomst" class="zacht"></p>
-    <div id="wacht-blok" hidden>
-      <h3>Wacht op een ander</h3>
-      <p id="wacht-stand" class="zacht"></p>
-      <form id="wachtformulier" class="wachtformulier">
-        <input id="wachtveld" list="namen" autocomplete="off" placeholder="Voornaam" required aria-label="Op wie je wacht">
-        <button type="submit" class="knop" id="wachtknop">Wacht op</button>
-        <button type="button" class="knop-link" id="wacht-weg" hidden>Wacht niet meer</button>
+    <div class="vouwen">
+    <details id="notities-blok" class="vouw">
+      <summary><span>Notities</span><span class="vouw-stand" id="notities-aantal"></span></summary>
+      <ul class="notitielijst" id="notitielijst"></ul>
+      <form id="notitieformulier" class="notitieformulier">
+        <textarea id="notitieveld" rows="3" placeholder="Wat je deed, wat je hoorde, wat er nog moet…" required></textarea>
+        <button type="submit" class="knop" id="notitieknop">Notitie toevoegen</button>
       </form>
-    </div>
-    <div id="voorbereiding" hidden></div>
-    <div id="verplaats-blok" hidden>
-      <h3 id="verplaats-titel">Verplaatsen</h3>
+    </details>
+    <details id="verplaats-blok" class="vouw" hidden>
+      <summary><span id="verplaats-titel">Verplaatsen</span><span class="vouw-stand" id="verplaats-kort"></span></summary>
       <form id="verplaatsformulier" class="nieuwformulier">
         <label for="verplaats-datum">Nieuwe datum</label>
         <div class="snelkeuzes" id="verplaats-snel"></div>
@@ -180,9 +180,18 @@
         <p class="zacht" id="verplaats-uitleg"></p>
         <button type="submit" class="knop" id="verplaatsknop">Verplaatsen</button>
       </form>
-    </div>
-    <details id="bewerk-blok" class="bewerk" hidden>
-      <summary id="bewerk-titel">Bewerken</summary>
+    </details>
+    <details id="wacht-blok" class="vouw" hidden>
+      <summary><span>Wacht op een ander</span><span class="vouw-stand" id="wacht-kort"></span></summary>
+      <p id="wacht-stand" class="zacht"></p>
+      <form id="wachtformulier" class="wachtformulier">
+        <input id="wachtveld" list="namen" autocomplete="off" placeholder="Voornaam" required aria-label="Op wie je wacht">
+        <button type="submit" class="knop" id="wachtknop">Wacht op</button>
+        <button type="button" class="knop-link" id="wacht-weg" hidden>Wacht niet meer</button>
+      </form>
+    </details>
+    <details id="bewerk-blok" class="vouw" hidden>
+      <summary><span id="bewerk-titel">Bewerken</span></summary>
       <form id="bewerkformulier" class="nieuwformulier">
         <label for="bewerk-tekst">Tekst</label>
         <textarea id="bewerk-tekst" rows="4" required></textarea>
@@ -209,8 +218,8 @@
         <button type="submit" class="knop" id="bewerkknop">Bewaren</button>
       </form>
     </details>
-    <details id="verwijder-blok" class="verwijder" hidden>
-      <summary id="verwijder-titel">Verwijderen</summary>
+    <details id="verwijder-blok" class="vouw gevaar" hidden>
+      <summary><span id="verwijder-titel">Verwijderen</span></summary>
       <form id="verwijderformulier" class="nieuwformulier">
         <label for="verwijder-reden">Waarom (verplicht)</label>
         <textarea id="verwijder-reden" rows="2" required
@@ -219,13 +228,6 @@
         <button type="submit" class="knop knop-gevaar" id="verwijderknop">Verwijderen</button>
       </form>
     </details>
-    <div id="notities-blok">
-      <h3>Notities</h3>
-      <ul class="notitielijst" id="notitielijst"></ul>
-      <form id="notitieformulier" class="notitieformulier">
-        <textarea id="notitieveld" rows="3" placeholder="Wat je deed, wat je hoorde, wat er nog moet…" required></textarea>
-        <button type="submit" class="knop" id="notitieknop">Notitie toevoegen</button>
-      </form>
     </div>
   </aside>
   <aside id="nieuw" class="detail" hidden>
@@ -322,6 +324,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-20k"></script>
+  <script src="app.js?v=2026-12-20l"></script>
 </body>
 </html>

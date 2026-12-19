@@ -497,14 +497,8 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 .dagkop { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 0.6rem; }
 .dagkop h2 { margin: 0; }
 
-/* Een afspraak verwijderen: dichtgeklapt, zodat het niet per ongeluk gebeurt. */
-.verwijder { margin-top: 1rem; }
-.verwijder summary { cursor: pointer; color: var(--te-laat); font-size: 0.9rem; padding: 6px 0; }
 .knop.knop-gevaar { background: var(--te-laat); border-color: var(--te-laat); }
 
-/* Een taak bewerken: ook dichtgeklapt. */
-.bewerk { margin-top: 1rem; }
-.bewerk summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; padding: 6px 0; }
 /* Een groep velden binnen een formulier, onder elkaar zoals de rest. */
 div.nieuwformulier { display: flex; }
 
@@ -538,3 +532,19 @@ div.nieuwformulier { display: flex; }
 .wachtrij { font-size: 0.9rem; background: var(--vlak); border-left: 3px solid var(--vandaag); padding: 8px 10px; margin: 0 0 10px; border-radius: 4px; }
 .wachtrij .fout { color: var(--te-laat); margin-top: 4px; }
 .wachtrij .knop-link { font-size: inherit; }
+
+/* De functies in het detailpaneel, elk dichtgeklapt: titel links, een korte
+   stand rechts (het aantal notities, de datum, op wie je wacht). */
+.vouwen { margin-top: 1rem; border-top: 1px solid var(--lijn); }
+.vouw { border-bottom: 1px solid var(--lijn); }
+.vouw > summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  padding: 12px 0; font-size: 0.95rem; font-weight: 600;
+}
+.vouw > summary::-webkit-details-marker { display: none; }
+.vouw > summary::before { content: "›"; color: var(--zacht); transition: transform 0.15s; width: 0.8em; }
+.vouw[open] > summary::before { transform: rotate(90deg); }
+.vouw > summary > span:first-of-type { flex: 1; }
+.vouw-stand { color: var(--zacht); font-weight: 400; font-size: 0.85rem; }
+.vouw.gevaar > summary { color: var(--te-laat); }
+.vouw[open] { padding-bottom: 12px; }
