@@ -438,23 +438,29 @@ async function vraagGitHub(pad, sleutel, soort) {
   return soort === "map" ? antwoord.json() : antwoord.text();
 }
 
-// Wat de app bij het openen leest, in één aanvraag aan de GraphQL-API in
-// plaats van één per bestand. Geeft { taken, agenda, mensen, werklijst,
+// Wat de app bij het openen leest. Geeft { taken, agenda, mensen, werklijst,
 // meldingen, gedeeld }: de eerste vijf uit de eigen kluis (null zonder eigen
 // kluis), mensen is een lijst [naam, tekst of null], werklijst kan null zijn.
 // gedeeld is een lijst { id, taken, agenda } per gedeelde repo, of { id, fout }
 // als die niet te lezen was; een bestand dat er niet is, wordt "".
-// Lukt het zo niet (behalve bij een geweigerde sleutel), dan bestand per
-// bestand zoals vroeger.
+//
+// De eigen kluis en de gedeelde repo's in twee aparte aanvragen, tegelijk:
+// een gedeelde repo die niet lukt (de sleutel mag er niet in, ze is leeg of
+// weg), mag het lezen van de eigen kluis nooit doen mislukken.
 async function leesAlles(sleutel) {
-  let gelezen;
-  try {
-    gelezen = await leesAllesInEens(sleutel);
-  } catch (fout) {
-    // Geen bereik: de oude weg zou alleen langer op hetzelfde wachten.
-    if (fout.sleutel || fout.toegang || fout.netwerk) throw fout;
-    gelezen = await leesAllesLos(sleutel);
+  const gedeeld = GEDEELD.length ? leesGedeeld(sleutel) : Promise.resolve([]);
+  gedeeld.catch(() => { /* wordt hieronder afgehandeld */ });
+  let eigen = GEEN_EIGEN;
+  if (KLUIS) {
+    try {
+      eigen = await leesAllesInEens(sleutel);
+    } catch (fout) {
+      // Geen bereik: de oude weg zou alleen langer op hetzelfde wachten.
+      if (fout.sleutel || fout.toegang || fout.netwerk) throw fout;
+      eigen = await leesAllesLos(sleutel);
+    }
   }
+  const gelezen = { ...eigen, gedeeld: await gedeeld };
   // Zonder eigen kluis en zonder één gedeelde repo die lukte: geweigerd.
   if (!KLUIS && gelezen.gedeeld.every((g) => g.fout)) {
     const fout = new Error(gelezen.gedeeld[0].fout);
@@ -470,24 +476,29 @@ const GEEN_EIGEN = { taken: null, agenda: null, mensen: [], werklijst: null, mel
 // bevatten alleen letters, cijfers, punten, streepjes en schuine strepen.
 const gqlTekst = (t) => JSON.stringify(String(t));
 
+// De eigen kluis in één aanvraag aan de GraphQL-API, in plaats van één per bestand.
 async function leesAllesInEens(sleutel) {
   const blob = "... on Blob { text isTruncated isBinary }";
-  const t = KLUIS && KLUIS.tak;
-  const eigen = KLUIS ? `repository(owner: ${gqlTekst(KLUIS.eigenaar)}, name: ${gqlTekst(KLUIS.repo)}) {
-      meldingen: object(expression: ${gqlTekst(`${t}:${MELDINGEN}`)}) { ${blob} }
-      taken: object(expression: ${gqlTekst(`${t}:taken.md`)}) { ${blob} }
-      agenda: object(expression: ${gqlTekst(`${t}:agenda.md`)}) { ${blob} }
-      werklijst: object(expression: ${gqlTekst(`${t}:paesmans/bns-werklijst.md`)}) { ${blob} }
-      mensen: object(expression: ${gqlTekst(`${t}:mensen`)}) { ... on Tree { entries { name type object { ${blob} } } } }
-    }` : "";
-  const gedeeld = GEDEELD.map((g, n) => `g${n}: repository(owner: ${gqlTekst(g.eigenaar)}, name: ${gqlTekst(g.repo)}) {
-      taken: object(expression: ${gqlTekst(`${g.tak}:taken.md`)}) { ${blob} }
-      agenda: object(expression: ${gqlTekst(`${g.tak}:agenda.md`)}) { ${blob} }
-    }`).join("\n");
+  const vraag = `query($eigenaar: String!, $repo: String!, $taken: String!, $agenda: String!, $mensen: String!, $werklijst: String!, $meldingen: String!) {
+    repository(owner: $eigenaar, name: $repo) {
+      meldingen: object(expression: $meldingen) { ${blob} }
+      taken: object(expression: $taken) { ${blob} }
+      agenda: object(expression: $agenda) { ${blob} }
+      werklijst: object(expression: $werklijst) { ${blob} }
+      mensen: object(expression: $mensen) { ... on Tree { entries { name type object { ${blob} } } } }
+    }
+  }`;
+  const t = KLUIS.tak;
   const antwoord = await haal("https://api.github.com/graphql", {
     method: "POST",
     headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ query: `query {\n${eigen}\n${gedeeld}\n}` }),
+    body: JSON.stringify({
+      query: vraag,
+      variables: {
+        eigenaar: KLUIS.eigenaar, repo: KLUIS.repo, taken: `${t}:taken.md`, agenda: `${t}:agenda.md`,
+        mensen: `${t}:mensen`, werklijst: `${t}:paesmans/bns-werklijst.md`, meldingen: `${t}:${MELDINGEN}`,
+      },
+    }),
     cache: "no-store",
   });
   if (antwoord.status === 401) {
@@ -497,28 +508,12 @@ async function leesAllesInEens(sleutel) {
   }
   if (!antwoord.ok) throw new Error(`GraphQL antwoordde met ${antwoord.status}.`);
   const { data, errors } = await antwoord.json();
-  if (!data) throw new Error("GraphQL gaf geen antwoord.");
+  const repo = data && data.repository;
+  if (!repo || (errors && errors.length)) throw new Error("GraphQL gaf geen antwoord.");
 
   // Een te groot of binair bestand komt zonder volledige tekst: dat lezen we apart.
   const tekst = (obj, pad) =>
     !obj ? null : obj.isTruncated || obj.isBinary || obj.text == null ? vraagGitHub(pad, sleutel) : obj.text;
-
-  const gedeeldGelezen = Promise.all(GEDEELD.map(async (g, n) => {
-    const r = data[`g${n}`];
-    const id = repoId(g);
-    if (!r) return { id, fout: `Geen toegang tot ${g.repo}. Heeft de sleutel toegang tot de inhoud ervan?` };
-    const [taken, agenda] = await Promise.all([
-      tekst(r.taken, padIn(id, "taken.md")),
-      tekst(r.agenda, padIn(id, "agenda.md")),
-    ]);
-    return { id, taken: taken || "", agenda: agenda || "" };
-  }));
-
-  if (!KLUIS) return { ...GEEN_EIGEN, gedeeld: await gedeeldGelezen };
-  const repo = data.repository;
-  // Een gedeelde repo die niet lukt, telt niet; de eigen kluis wel.
-  const eigenFout = (errors || []).some((e) => !e.path || e.path[0] === "repository");
-  if (!repo || eigenFout) throw new Error("GraphQL gaf geen antwoord.");
   if (!repo.taken || !repo.agenda || !repo.mensen || !repo.mensen.entries) {
     throw new Error("GraphQL vond niet alles.");
   }
@@ -528,15 +523,48 @@ async function leesAllesInEens(sleutel) {
       const naam = b.name.slice(0, -3);
       return Promise.resolve(tekst(b.object, `mensen/${b.name}`)).then((x) => [naam, x]).catch(() => [naam, null]);
     });
-  const [taken, agenda, werklijst, notities, meldingen, gedeeldeRepos] = await Promise.all([
+  const [taken, agenda, werklijst, notities, meldingen] = await Promise.all([
     tekst(repo.taken, "taken.md"),
     tekst(repo.agenda, "agenda.md"),
     Promise.resolve(tekst(repo.werklijst, "paesmans/bns-werklijst.md")).catch(() => null),
     Promise.all(mensen),
     Promise.resolve(tekst(repo.meldingen, MELDINGEN)).catch(() => null),
-    gedeeldGelezen,
   ]);
-  return { taken, agenda, mensen: notities, werklijst, meldingen, gedeeld: gedeeldeRepos };
+  return { taken, agenda, mensen: notities, werklijst, meldingen };
+}
+
+// De gedeelde repo's samen in één aanvraag. Lukt die niet, of komt een repo
+// niet mee, dan die repo bestand per bestand. Alleen een weggevallen
+// verbinding of een geweigerde sleutel gaat verder als fout.
+async function leesGedeeld(sleutel) {
+  const blob = "... on Blob { text isTruncated isBinary }";
+  const vraag = GEDEELD.map((g, n) => `g${n}: repository(owner: ${gqlTekst(g.eigenaar)}, name: ${gqlTekst(g.repo)}) {
+      taken: object(expression: ${gqlTekst(`${g.tak}:taken.md`)}) { ${blob} }
+      agenda: object(expression: ${gqlTekst(`${g.tak}:agenda.md`)}) { ${blob} }
+    }`).join("\n");
+  let data = {};
+  try {
+    const antwoord = await haal("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query: `query {\n${vraag}\n}` }),
+      cache: "no-store",
+    });
+    if (antwoord.status === 401) {
+      const fout = new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
+      fout.sleutel = true;
+      throw fout;
+    }
+    if (antwoord.ok) data = (await antwoord.json()).data || {};
+  } catch (fout) {
+    if (fout.netwerk || fout.sleutel) throw fout;
+  }
+  const volledig = (obj) => !obj || (!obj.isTruncated && !obj.isBinary && obj.text != null);
+  return Promise.all(GEDEELD.map((g, n) => {
+    const r = data[`g${n}`];
+    if (!r || !volledig(r.taken) || !volledig(r.agenda)) return leesGedeeldLos(g, sleutel);
+    return { id: repoId(g), taken: r.taken ? r.taken.text : "", agenda: r.agenda ? r.agenda.text : "" };
+  }));
 }
 
 // Een gedeelde repo bestand per bestand. Ontbreekt een bestand, dan is het leeg.
@@ -561,22 +589,19 @@ async function leesGedeeldLos(g, sleutel) {
 
 // De oude weg: eerst taken, agenda en de lijst met mensen, dan elke notitie apart.
 async function leesAllesLos(sleutel) {
-  const gedeeld = Promise.all(GEDEELD.map((g) => leesGedeeldLos(g, sleutel)));
-  if (!KLUIS) return { ...GEEN_EIGEN, gedeeld: await gedeeld };
   const [taken, agenda, map] = await Promise.all([
     vraagGitHub("taken.md", sleutel),
     vraagGitHub("agenda.md", sleutel),
     vraagGitHub("mensen", sleutel, "map"),
   ]);
   const namen = map.filter((b) => b.name.endsWith(".md") && b.name !== "index.md").map((b) => b.name.slice(0, -3));
-  const [mensen, werklijst, meldingen, gedeeldeRepos] = await Promise.all([
+  const [mensen, werklijst, meldingen] = await Promise.all([
     Promise.all(namen.map((naam) =>
       vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => [naam, t]).catch(() => [naam, null]))),
     vraagGitHub("paesmans/bns-werklijst.md", sleutel).catch(() => null),
     vraagGitHub(MELDINGEN, sleutel).catch(() => null),
-    gedeeld,
   ]);
-  return { taken, agenda, mensen, werklijst, meldingen, gedeeld: gedeeldeRepos };
+  return { taken, agenda, mensen, werklijst, meldingen };
 }
 
 // --- schrijven in de kluis ---------------------------------------------------

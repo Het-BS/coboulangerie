@@ -1091,23 +1091,26 @@ testWacht("wijzigBestand: schrijft in de gedeelde repo, op haar tak", async () =
   }
 });
 
-testWacht("leesAllesInEens: één aanvraag voor de eigen kluis en de gedeelde repo", async () => {
+testWacht("leesAlles: een gedeelde repo die niet lukt, raakt de eigen kluis niet", async () => {
   app("zetKluizen")(TWEE);
-  let vraag = "";
+  const vragen = [];
   const blob = (text) => ({ text, isTruncated: false, isBinary: false });
-  context.fetch = async (url, opties) => {
-    vraag = JSON.parse(opties.body).query;
-    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
-      data: {
-        repository: { taken: blob("## Open\n"), agenda: blob(""), werklijst: null, meldingen: null, mensen: { entries: [] } },
-        g0: null,
-      },
-      errors: [{ path: ["g0"], message: "Could not resolve to a Repository" }],
-    }) };
+  const ok = (lijf, status = 200) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => lijf, text: async () => "" });
+  context.fetch = async (url, opties = {}) => {
+    if (url.endsWith("/graphql")) {
+      const lijf = JSON.parse(opties.body);
+      vragen.push(lijf.variables ? "eigen" : "gedeeld");
+      if (lijf.variables) {
+        return ok({ data: { repository: { taken: blob("## Open\n"), agenda: blob(""), werklijst: null, meldingen: null, mensen: { entries: [] } } } });
+      }
+      // De sleutel mag niet in de gedeelde repo: GraphQL weigert de hele vraag.
+      return ok({ data: null, errors: [{ message: "Resource not accessible by personal access token" }] });
+    }
+    return ok({ message: "Not Found" }, 404); // en bestand per bestand ook niet
   };
   try {
-    const gelezen = await app("leesAllesInEens")("s");
-    gelijk([vraag.includes('name: "kluis"'), vraag.includes('g0: repository(owner: "Voorbeeld", name: "samen")')], [true, true]);
+    const gelezen = await app("leesAlles")("s");
+    gelijk(vragen.sort(), ["eigen", "gedeeld"], "twee aparte aanvragen");
     gelijk([gelezen.taken, gelezen.gedeeld.map((g) => g.id), Boolean(gelezen.gedeeld[0].fout)], ["## Open\n", ["Voorbeeld/samen"], true],
       "de gedeelde repo lukt niet, de eigen kluis wel");
   } finally {
@@ -1116,10 +1119,23 @@ testWacht("leesAllesInEens: één aanvraag voor de eigen kluis en de gedeelde re
   }
 });
 
-testWacht("leesAlles: zonder eigen kluis en zonder gedeelde repo die lukt, is de toegang geweigerd", async () => {
+testWacht("leesAlles: een lege gedeelde repo is leeg, geen fout", async () => {
   app("zetKluizen")(ALLEEN_SAMEN);
   context.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null },
-    json: async () => ({ data: { g0: null }, errors: [{ path: ["g0"], message: "x" }] }) });
+    json: async () => ({ data: { g0: { taken: null, agenda: null } } }) });
+  try {
+    gelijk((await app("leesAlles")("s")).gedeeld, [{ id: "Voorbeeld/samen", taken: "", agenda: "" }]);
+  } finally {
+    app("zetKluizen")(null);
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
+testWacht("leesAlles: zonder eigen kluis en zonder gedeelde repo die lukt, is de toegang geweigerd", async () => {
+  app("zetKluizen")(ALLEEN_SAMEN);
+  context.fetch = async (url) => (url.endsWith("/graphql")
+    ? { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: { g0: null }, errors: [{ path: ["g0"], message: "x" }] }) }
+    : { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
   try {
     let fout = null;
     try { await app("leesAlles")("s"); } catch (f) { fout = f; }
