@@ -1509,7 +1509,9 @@ function soortBadge(i) {
 
 function badge(categorie) {
   const naam = categorie || "Zonder";
-  return `<span class="badge ${naam.toLowerCase()}">${ontsnap(naam)}</span>`;
+  // De klasse alleen voor de bekende categorieën: [cat:: ] kan van alles bevatten.
+  const klasse = [...CATEGORIEEN, "Beloftes"].includes(naam) ? naam.toLowerCase() : "zonder";
+  return `<span class="badge ${klasse}">${ontsnap(naam)}</span>`;
 }
 
 // Onder het onderwerp: op wie je wacht (een taak met [wacht:: ] of een
@@ -3925,7 +3927,7 @@ function toonSnelAnders(t) {
     kop = `Vraag · ${wie}`;
     nodig = !p ? "de persoon, met @Naam" : "";
   } else if (t.soort === "belofte") {
-    const wie = p ? (t.vanAnder ? `van ${p.voornaam}` : `van jou aan ${p.voornaam}`)
+    const wie = p ? (t.vanAnder ? `van ${ontsnap(p.voornaam)}` : `van jou aan ${ontsnap(p.voornaam)}`)
       : t.persoon ? `${ontsnap(t.persoon)}${ontsnap(uitlegNaam(t.persoon))}` : "<em>met wie?</em>";
     kop = `Belofte · ${wie} · ${datum || "<em>geen einddatum</em>"}`;
     nodig = !p ? "de persoon, met @Naam" : "";
