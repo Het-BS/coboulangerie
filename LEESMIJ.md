@@ -65,12 +65,13 @@ alleen code: de gegevens blijven in de kluis.
   `      - Notitie JJJJ-MM-DD UU:MM, via de app: Verplaatst van vrijdag 18/12
   naar dinsdag 22/12: <opmerking letterlijk>`. Zo blijft de oude datum
   leesbaar, beweegt de taak weer, en neemt `sessie` de notitie mee. Het uur
-  van een afspraak staat in haar tekst en verandert niet; zet een nieuw uur in
-  de opmerking.
+  van een afspraak staat in haar tekst; dat pas je aan met Afspraak bewerken.
 
-- Een taak of belofte bewerken, alleen met een opmerking: in het
-  detailpaneel, dichtgeklapt onder "Taak bewerken" of "Belofte bewerken". Je
-  past de tekst aan, en bij een taak eventueel de categorie, bij een belofte
+- Een taak, belofte of afspraak bewerken, alleen met een opmerking: in het
+  detailpaneel, dichtgeklapt onder "Taak bewerken", "Belofte bewerken" of
+  "Afspraak bewerken". Je past de tekst aan (bij een afspraak ook het uur en
+  met wie, want die staan in de tekst), en bij een taak eventueel de
+  categorie, bij een belofte
   wie het beloofde (`[door:: Voornaam]` komt erbij of gaat weg, vlak voor
   `[due:: ]` of op het einde). Alleen wat vóór de herkomst staat (het eerste " — " met een
   datum) wordt vervangen, en opnieuw afgebroken op 80 tekens; de herkomst, de

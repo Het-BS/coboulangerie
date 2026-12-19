@@ -482,7 +482,7 @@ function voegAfspraakToe(markdown, nieuw) {
   return regels.join("\n");
 }
 
-// Een taak of belofte bewerken, alleen met een opmerking. Alleen haar tekst
+// Een taak, belofte of afspraak bewerken, alleen met een opmerking. Alleen haar tekst
 // verandert: wat vóór de herkomst staat (het eerste " — " met een datum). De
 // herkomst, de regels erna, de velden en de notities blijven letterlijk staan.
 // Kies je een andere categorie, dan verandert [cat:: ] mee; bij een belofte
@@ -1445,11 +1445,11 @@ function openDetail(index) {
     : i.termijn ? "Einddatum verplaatsen" : "Einddatum geven";
   el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
-    (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
+    (i.bron === "afspraak" ? " Het uur staat in de tekst; dat pas je aan met Afspraak bewerken." : "");
   const isBelofte = i.bron === "belofte" && !i.af;
-  el("bewerk-blok").hidden = !isTaak && !isBelofte;
+  el("bewerk-blok").hidden = !BEWERK_BERICHT[i.bron] || i.af;
   el("bewerk-blok").open = false;
-  el("bewerk-titel").textContent = isBelofte ? "Belofte bewerken" : "Taak bewerken";
+  el("bewerk-titel").textContent = { taak: "Taak bewerken", belofte: "Belofte bewerken", afspraak: "Afspraak bewerken" }[i.bron] || "";
   el("bewerk-tekst").value = i.tekst || "";
   el("bewerk-cat-blok").hidden = !isTaak;
   el("bewerk-categorie").value = CATEGORIEEN.includes(i.categorie) ? i.categorie : "";
@@ -1709,7 +1709,13 @@ async function bewaarVerplaatsing(index) {
   }
 }
 
-// --- een taak of belofte bewerken ----------------------------------------------------------
+// --- een taak, belofte of afspraak bewerken ------------------------------------------------
+
+const BEWERK_BERICHT = {
+  taak: ["Taak bewerkt via de app", "Taak bewerkt."],
+  belofte: ["Belofte bewerkt via de app", "Belofte bewerkt."],
+  afspraak: ["Afspraak bewerkt via de app", "Afspraak bewerkt."],
+};
 
 async function bewaarBewerking(index) {
   const item = stand.items[index];
@@ -1717,9 +1723,9 @@ async function bewaarBewerking(index) {
   const tekst = el("bewerk-tekst").value;
   const opmerking = el("bewerk-reden").value;
   const belofte = item && item.bron === "belofte";
-  if (!item || (item.bron !== "taak" && !belofte) || item.af || !sleutel || !tekst.trim() || !opmerking.trim()) return;
+  if (!item || !BEWERK_BERICHT[item.bron] || item.af || !sleutel || !tekst.trim() || !opmerking.trim()) return;
   const tekstAnders = tekst.replace(/\s+/g, " ").trim() !== item.tekst.replace(/\s+/g, " ").trim();
-  const categorie = belofte ? "" : el("bewerk-categorie").value;
+  const categorie = item.bron === "taak" ? el("bewerk-categorie").value : "";
   const catAnders = Boolean(categorie) && categorie !== item.categorie;
   // Bij een belofte: wie het beloofde. [door:: ] krijgt de voornaam van de persoon.
   const p = belofte ? stand.personen.get(item.bij) : null;
@@ -1735,7 +1741,7 @@ async function bewaarBewerking(index) {
   meld("Bezig met bewaren…");
   try {
     let resultaat;
-    const bericht = belofte ? "Belofte bewerkt via de app" : "Taak bewerkt via de app";
+    const [bericht, klaar] = BEWERK_BERICHT[item.bron];
     const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) => {
       resultaat = bewerkTaak(inhoud, item.eersteRegel, item.regelnummer, tekstAnders ? tekst : null,
         catAnders ? categorie : "", nu(), notitie, doorAnders ? doorNu : undefined);
@@ -1744,7 +1750,7 @@ async function bewaarBewerking(index) {
     vervangNa(item.pad, nieuw);
     toon();
     openDetail(zoekItem(item.pad, resultaat.regelnummer));
-    meld(belofte ? "Belofte bewerkt." : "Taak bewerkt.");
+    meld(klaar);
   } catch (fout) {
     meld(fout.message, true);
   } finally {
