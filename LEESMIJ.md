@@ -57,6 +57,18 @@ alleen code: de gegevens blijven in de kluis.
   het weg. Ontbreekt de categorie of de einddatum, dan opent "+ Taak",
   ingevuld met wat er al was.
 
+- Verplaatsen, altijd met een opmerking: in het detailpaneel van een open
+  taak, belofte of afspraak kies je een nieuwe datum en zeg je waarom. Zonder
+  opmerking wordt er niet verplaatst. `[due:: …]` krijgt de nieuwe datum (een
+  belofte zonder einddatum krijgt er een op het einde van haar tekst), en
+  onderaan het blok komt een notitie:
+  `      - Notitie JJJJ-MM-DD UU:MM, via de app: Verplaatst van vrijdag 18/12
+  naar dinsdag 22/12: <opmerking letterlijk>`. Zo blijft de oude datum
+  leesbaar, beweegt de taak weer, en neemt `sessie` de notitie mee. Het uur
+  van een afspraak staat in haar tekst en verandert niet; zet een nieuw uur in
+  de opmerking. De notities bij een belofte of afspraak staan nu ook in het
+  detailpaneel; er zelf een toevoegen kan alleen bij een taak.
+
 - Wachten op een ander: in het detailpaneel van een taak zet je op wie je
   wacht. In `taken.md` komt dan `[wacht:: Voornaam]` vlak voor `[cat:: …]`;
   "Wacht niet meer" haalt het weg. Aan de tekst van de taak verandert niets.
@@ -69,7 +81,8 @@ alleen code: de gegevens blijven in de kluis.
   in de tegels. Afvinken kan in het detailpaneel: `- [ ]` wordt `- [x]`, met
   `✅ JJJJ-MM-DD` vlak voor `[due:: …]` of anders op het einde van de tekst.
   De belofte blijft in de notitie staan; "Ongedaan maken" draait het terug.
-  Notities bij een belofte gaan via Obsidian of Claude.
+  Notities bij een belofte gaan via Obsidian of Claude, behalve die van een
+  verplaatsing.
 - Een nieuwe belofte toevoegen met "+ Belofte", of vanuit de voorbereiding op
   een afspraak: persoon, wie het beloofde, de tekst, en een einddatum als die
   er is. Ze komt letterlijk onderaan `## Afspraken` in de notitie van die

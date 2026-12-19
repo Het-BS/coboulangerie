@@ -45,15 +45,25 @@ function zoekTaak(regelnummer) {
   return stand.items.findIndex((i) => i.bron === "taak" && i.regelnummer === regelnummer);
 }
 
+function zoekItem(pad, regelnummer) {
+  return stand.items.findIndex((i) => i.pad === pad && i.regelnummer === regelnummer);
+}
+
 // Na het schrijven in een persoonsnotitie: haar beloftes opnieuw lezen.
 function vervangBeloftes(bestand, markdown) {
   stand.items = [...stand.items.filter((i) => !(i.bron === "belofte" && i.bij === bestand)),
     ...leesBeloftes(markdown, bestand, stand.mensen)];
 }
 
+// Na het schrijven in agenda.md: de afspraken opnieuw lezen.
+function vervangAfspraken(markdown) {
+  stand.items = [...stand.items.filter((i) => i.bron !== "afspraak"), ...leesLijst(markdown, "afspraak", stand.mensen)];
+}
+
 // Na het schrijven: wat er in dat bestand stond, opnieuw lezen.
 function vervangNa(pad, markdown) {
   if (pad === "taken.md") vervangTaken(markdown);
+  else if (pad === "agenda.md") vervangAfspraken(markdown);
   else vervangBeloftes(pad.replace(/^mensen\//, "").replace(/\.md$/, ""), markdown);
 }
 
@@ -315,6 +325,39 @@ function voegNotitieToe(markdown, eersteRegel, regelnummer, moment, tekst) {
   const nieuw = [`      - Notitie ${moment}, via de app: ${eerste}`, ...rest.map((r) => `        ${r}`)];
   regels.splice(einde, 0, ...nieuw);
   return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+}
+
+// Een taak, belofte of afspraak verplaatsen: [due:: …] krijgt de nieuwe datum,
+// en onderaan het blok komt een notitie met de oude en de nieuwe datum en de
+// opmerking, letterlijk. Zonder opmerking wordt er niet verplaatst. Heeft een
+// belofte nog geen einddatum, dan komt [due:: …] op het einde van haar tekst.
+function verplaats(markdown, eersteRegel, regelnummer, datum, moment, notitie) {
+  if (!notitie.trim()) throw new Error("Zeg waarom het verplaatst wordt. Er is niets weggeschreven.");
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  const tot = eindeTaaktekst(regels, begin, einde);
+  let gezet = false;
+  for (let i = begin; i < tot && !gezet; i++) {
+    const nieuw = regels[i].replace(/\[due::[^\]]*\]/, `[due:: ${datum}]`);
+    if (nieuw !== regels[i]) { regels[i] = nieuw; gezet = true; }
+  }
+  if (!gezet) regels[tot - 1] = `${regels[tot - 1].replace(/\s+$/, "")} [due:: ${datum}]`;
+  const na = regels.join("\n");
+  return voegNotitieToe(na, regels[begin], begin + 1, moment, notitie);
+}
+
+// Hoe een datum in de notitie van een verplaatsing staat: "dinsdag 22/12",
+// met het jaar erbij als het niet dit jaar is.
+function datumInZin(tekst) {
+  const d = vanISO(tekst);
+  const jaar = d.getFullYear() === vandaag().getFullYear() ? "" : `/${d.getFullYear()}`;
+  return `${DAGEN_VOLUIT[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}${jaar}`;
+}
+
+function verplaatsZin(oud, nieuw, opmerking) {
+  const [eerste, ...rest] = opmerking.split(/\r?\n/).filter((r) => r.trim() !== "");
+  const kop = oud ? `Verplaatst van ${datumInZin(oud)} naar ${datumInZin(nieuw)}` : `Einddatum ${datumInZin(nieuw)}`;
+  return [`${kop}: ${eerste}`, ...rest].join("\n");
 }
 
 // "[wacht:: Tom]" op een taak: je wacht op die persoon. Vlak voor [cat:: …],
@@ -1225,7 +1268,19 @@ function openDetail(index) {
   el("afvinken").disabled = false;
   el("afvinken").dataset.item = String(index);
   const isTaak = i.bron === "taak" && !i.af;
-  el("notities-blok").hidden = !isTaak;
+  const verplaatsbaar = ["taak", "belofte", "afspraak"].includes(i.bron) && !i.af;
+  el("verplaats-blok").hidden = !verplaatsbaar;
+  el("verplaatsformulier").dataset.item = String(index);
+  el("verplaats-datum").value = i.termijn || "";
+  el("verplaats-reden").value = "";
+  el("verplaats-titel").textContent = i.bron === "afspraak" ? "Afspraak verplaatsen"
+    : i.termijn ? "Einddatum verplaatsen" : "Einddatum geven";
+  el("verplaats-uitleg").textContent = `In ${i.pad} krijgt [due:: ] de nieuwe datum, en onderaan komt een notitie ` +
+    "met de oude en de nieuwe datum en je opmerking, letterlijk." +
+    (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
+  // Notities tonen bij alles wat ze kan hebben; toevoegen alleen bij een taak.
+  el("notities-blok").hidden = !verplaatsbaar;
+  el("notitieformulier").hidden = !isTaak;
   el("wacht-blok").hidden = !isTaak;
   el("wacht-stand").textContent = i.wacht ? `Je wacht op ${i.wacht}.` : "Je wacht hier op niemand.";
   el("wachtveld").value = "";
@@ -1411,6 +1466,43 @@ async function bewaarNotitie(index) {
     meld(fout.message, true);
   } finally {
     el("notitieknop").disabled = false;
+  }
+}
+
+// --- verplaatsen ---------------------------------------------------------------------------
+
+const VERPLAATS_BERICHT = {
+  taak: "Taak verplaatst via de app",
+  belofte: "Belofte verplaatst via de app",
+  afspraak: "Afspraak verplaatst via de app",
+};
+
+async function bewaarVerplaatsing(index) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  const datum = el("verplaats-datum").value;
+  const opmerking = el("verplaats-reden").value;
+  if (!item || item.af || !sleutel || !VERPLAATS_BERICHT[item.bron]) return;
+  if (!datum || !opmerking.trim()) return;
+  if (datum === item.termijn) { meld("Dat is dezelfde datum. Er is niets weggeschreven.", true); return; }
+  el("verplaatsknop").disabled = true;
+  meld("Bezig met verplaatsen…");
+  try {
+    let resultaat;
+    const nieuw = await wijzigBestand(item.pad, sleutel, VERPLAATS_BERICHT[item.bron], (inhoud) => {
+      resultaat = verplaats(inhoud, item.eersteRegel, item.regelnummer, datum, nu(),
+        verplaatsZin(item.termijn, datum, opmerking));
+      return resultaat.tekst;
+    });
+    vervangNa(item.pad, nieuw);
+    el("verplaats-reden").value = "";
+    toon();
+    openDetail(zoekItem(item.pad, resultaat.regelnummer));
+    meld(`Verplaatst naar ${datumInZin(datum)}: ${item.onderwerp}.`);
+  } catch (fout) {
+    meld(fout.message, true);
+  } finally {
+    el("verplaatsknop").disabled = false;
   }
 }
 
@@ -1908,6 +2000,10 @@ el("belofte-persoon").addEventListener("change", toonWieBelooft);
 el("belofte-formulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarBelofte();
+});
+el("verplaatsformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarVerplaatsing(Number(el("verplaatsformulier").dataset.item));
 });
 el("wachtformulier").addEventListener("submit", (g) => {
   g.preventDefault();
