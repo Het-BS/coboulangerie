@@ -31,6 +31,11 @@ taak: `      - Notitie JJJJ-MM-DD UU:MM, via de app: <letterlijk>`. Nooit
 samengevat of verbeterd; lege regels vallen weg, verdere regels springen dieper
 in.
 
+Een toestel kan ook gedeelde repo's lezen (zie "Meer dan één repo" in
+`LEESMIJ.md`). Hun paden staan in de app als `eigenaar/repo:agenda.md`; alle
+lezen en schrijven gaat langs `deelPad`. Zet nooit de naam van een gedeelde
+repo in de code: welke repo's, zoekt de app bij de sleutel.
+
 GitHub Pages laat de bestanden tot 10 minuten in de browser bewaren. Zet bij
 elke wijziging aan `app.js` of `stijl.css` het `?v=`-achtervoegsel in
 `index.html` op een nieuwe waarde, anders draait een oude `app.js` onder een

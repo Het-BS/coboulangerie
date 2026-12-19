@@ -1,12 +1,21 @@
 // Cofour, het overzicht van de kluis: leest taken.md, agenda.md en de lijst met mensen
 // uit de Copain-repo via de API van GitHub, en toont ze als
 // takenlijst en kalender. Een taak afvinken schrijft terug naar taken.md.
+//
+// Een toestel kan meer dan één repo lezen: hoogstens één eigen kluis (met
+// mensen/, zoals Copain) en gedeelde repo's met alleen agenda.md en taken.md.
+// Welke, zoekt de app zelf bij de sleutel (zie zoekRepos) en bewaart ze op het
+// toestel. De paden van de eigen kluis staan zonder voorvoegsel, zoals altijd;
+// die van een gedeelde repo met "eigenaar/repo:" ervoor, zoals
+// "Voorbeeld/samen:agenda.md". Zo blijven de items, de kopie en de wachtrij
+// per bestand gescheiden.
 
-const KLUIS = {
-  eigenaar: "Het-BS",
-  repo: "Copain",
-  tak: "main",
-};
+// Een toestel dat nog niet weet welke repo's het leest, leest dit, zoals vroeger.
+const STANDAARD_KLUIS = { eigenaar: "Het-BS", repo: "Copain", tak: "main" };
+const KLUIZEN_OPSLAG = "cofour.kluizen";
+
+let KLUIS = STANDAARD_KLUIS; // de eigen kluis, of null als het toestel er geen heeft
+let GEDEELD = []; // de gedeelde repo's: [{ eigenaar, repo, tak }]
 
 // De app heette eerst Overzicht. De namen in de opslag blijven, anders is de
 // sleutel op elk toestel weg.
@@ -43,6 +52,8 @@ const stand = {
   bronnen: new Map(), // pad → tekst van taken.md, agenda.md en mensen/, om in te zoeken, met wat wacht
   echt: new Map(), // pad → dezelfde tekst zoals GitHub ze heeft, zonder wat wacht
   zoek: "",
+  geladen: false, // true zodra er iets gelezen is (of uit de kopie komt)
+  onleesbaar: [], // gedeelde repo's die bij het laatste lezen niet lukten: [{ id, fout }]
 };
 
 // Na het schrijven: wat er in een bestand staat, opnieuw lezen. `markdown` is
@@ -66,16 +77,167 @@ const vervangAfspraken = (markdown) => vervangNa("agenda.md", markdown);
 const vervangBeloftes = (bestand, markdown) => vervangNa(`mensen/${bestand}.md`, markdown);
 
 function leesBestand(pad, markdown) {
-  if (pad === "taken.md") return leesLijst(markdown, "taak", stand.mensen);
-  if (pad === "agenda.md") return leesLijst(markdown, "afspraak", stand.mensen);
+  const binnen = deelPad(pad).pad;
+  if (binnen === "taken.md") return leesLijst(markdown, "taak", stand.mensen, pad);
+  if (binnen === "agenda.md") return leesLijst(markdown, "afspraak", stand.mensen, pad);
   const bestand = pad.replace(/^mensen\//, "").replace(/\.md$/, "");
   return [...leesBeloftes(markdown, bestand, stand.mensen), ...leesVragen(markdown, bestand, stand.mensen)];
 }
 
 function hoortBij(i, pad) {
-  if (pad === "taken.md") return i.bron === "taak";
-  if (pad === "agenda.md") return i.bron === "afspraak";
+  const binnen = deelPad(pad).pad;
+  if (binnen === "taken.md" || binnen === "agenda.md") return i.pad === pad;
   return (i.bron === "belofte" || i.bron === "vraag") && `mensen/${i.bij}.md` === pad;
+}
+
+// --- welke repo's dit toestel leest -------------------------------------------------
+
+const repoId = (r) => `${r.eigenaar}/${r.repo}`;
+
+// Het pad van een bestand in een gedeelde repo, of in de eigen kluis als
+// `waar` leeg is.
+function padIn(waar, bestand) {
+  return waar ? `${waar}:${bestand}` : bestand;
+}
+
+// Splitst een pad in de repo en het pad in die repo. `gedeeld` is de gedeelde
+// repo, of null voor de eigen kluis. `repo` is null als dit toestel die repo
+// (niet meer) leest.
+function deelPad(pad) {
+  const m = /^([\w.-]+\/[\w.-]+):(.+)$/.exec(pad || "");
+  if (!m) return { repo: KLUIS, pad, gedeeld: null };
+  const gedeeld = GEDEELD.find((g) => repoId(g) === m[1]) || null;
+  return { repo: gedeeld, pad: m[2], gedeeld, id: m[1] };
+}
+
+// De repo van een pad, of een fout als dit toestel ze niet leest.
+function repoVan(pad) {
+  const d = deelPad(pad);
+  if (d.repo) return d;
+  throw new Error(d.id ? `Dit toestel leest ${d.id} niet meer. Er is niets weggeschreven.`
+    : "Dit toestel heeft geen eigen kluis, alleen een gedeelde agenda. Er is niets weggeschreven.");
+}
+
+// Zoals het in een zin staat: "agenda.md" of "agenda.md in samen".
+function padInZin(pad) {
+  const d = deelPad(pad);
+  return d.gedeeld || d.id ? `${d.pad} in ${d.gedeeld ? d.gedeeld.repo : d.id}` : pad;
+}
+
+// Waar iets nieuws standaard komt: in de eigen kluis, of zonder eigen kluis in
+// de eerste gedeelde repo.
+function standaardWaar() {
+  return KLUIS || !GEDEELD.length ? "" : repoId(GEDEELD[0]);
+}
+
+// De naam van een gedeelde repo zoals ze in een zin staat.
+function waarNaam(waar) {
+  const g = GEDEELD.find((r) => repoId(r) === waar);
+  return g ? g.repo : waar;
+}
+
+// " in samen" achter een melding, als er ook een eigen kluis is om het mee te
+// verwarren; anders niets.
+function inWaar(waar) {
+  return waar && KLUIS ? ` in ${waarNaam(waar)}` : "";
+}
+
+// Vult de keuze "Waar" in een formulier. Met maar één plek blijft ze verborgen.
+function vulWaar(id, waar) {
+  const keuzes = [...(KLUIS ? [["", `Mijn kluis (${KLUIS.repo})`]] : []),
+    ...GEDEELD.map((g) => [repoId(g), `Samen (${g.repo})`])];
+  const veld = el(id);
+  veld.innerHTML = keuzes.map(([w, naam]) => `<option value="${ontsnap(w)}">${ontsnap(naam)}</option>`).join("");
+  veld.value = keuzes.some(([w]) => w === waar) ? waar : (keuzes[0] || [""])[0];
+  const enkel = keuzes.length <= 1;
+  veld.hidden = enkel;
+  const label = document.querySelector(`label[for="${id}"]`);
+  if (label) label.hidden = enkel;
+}
+
+// Wat er in de opslag staat: { kluis: {eigenaar, repo, tak} | null, gedeeld: [...] },
+// of null als de app het nog niet weet.
+function leesKluizen() {
+  try {
+    const k = JSON.parse(localStorage.getItem(KLUIZEN_OPSLAG) || "null");
+    if (!k || !Array.isArray(k.gedeeld) || (!k.kluis && !k.gedeeld.length)) return null;
+    const goed = (r) => r && /^[\w.-]+$/.test(r.eigenaar) && /^[\w.-]+$/.test(r.repo) && /^[\w./-]+$/.test(r.tak || "");
+    if (k.kluis && !goed(k.kluis)) return null;
+    if (!k.gedeeld.every(goed)) return null;
+    return k;
+  } catch {
+    return null;
+  }
+}
+
+function bewaarKluizen(k) {
+  try {
+    if (k) localStorage.setItem(KLUIZEN_OPSLAG, JSON.stringify(k));
+    else localStorage.removeItem(KLUIZEN_OPSLAG);
+  } catch { /* niets aan te doen */ }
+}
+
+// Zet wat het toestel leest. Zonder iets bewaard: de eigen kluis van vroeger.
+function zetKluizen(k) {
+  const neem = (r) => ({ eigenaar: r.eigenaar, repo: r.repo, tak: r.tak || "main" });
+  KLUIS = k ? (k.kluis ? neem(k.kluis) : null) : STANDAARD_KLUIS;
+  GEDEELD = k ? k.gedeeld.map(neem) : [];
+}
+
+// Wat voor repo het is, uit de bestanden bovenaan: een eigen kluis heeft
+// mensen/ en taken.md; een gedeelde repo agenda.md of taken.md, zonder mensen/.
+// Anders null: dan leest de app ze niet.
+function herkenRepo(bestanden) {
+  const naam = (n, soort) => bestanden.some((b) => b.name === n && b.type === soort);
+  if (naam("mensen", "dir") && naam("taken.md", "file")) return "kluis";
+  if (naam("agenda.md", "file") || naam("taken.md", "file")) return "gedeeld";
+  return null;
+}
+
+// Uit de gevonden repo's: de eerste eigen kluis, en de gedeelde. Een tweede
+// eigen kluis leest de app niet. Geeft null als er niets bij was.
+function kiesKluizen(gevonden) {
+  const kluis = gevonden.find((r) => r.soort === "kluis") || null;
+  const gedeeld = gevonden.filter((r) => r.soort === "gedeeld");
+  if (!kluis && !gedeeld.length) return null;
+  const neem = ({ eigenaar, repo, tak }) => ({ eigenaar, repo, tak });
+  return { kluis: kluis && neem(kluis), gedeeld: gedeeld.map(neem) };
+}
+
+// Vraagt GitHub welke repo's de sleutel kan lezen en beschrijven. Een
+// fijnmazige sleutel ziet alleen de repo's die erbij aangevinkt zijn. Alleen
+// privé-repo's tellen: de gegevens horen nooit in een openbare repo.
+async function zoekRepos(sleutel) {
+  const antwoord = await haal("https://api.github.com/user/repos?per_page=100&sort=full_name",
+    { headers: koppen(sleutel), cache: "no-store" });
+  if (antwoord.status === 401) {
+    const fout = new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
+    fout.sleutel = true;
+    throw fout;
+  }
+  if (!antwoord.ok) throw new Error(`GitHub gaf de lijst met repo's niet (${antwoord.status}).`);
+  const lijst = (await antwoord.json()).filter((r) => r.private && r.permissions && r.permissions.push).slice(0, 20);
+  const gevonden = await Promise.all(lijst.map(async (r) => {
+    const tak = r.default_branch || "main";
+    const a = await haal(`https://api.github.com/repos/${r.full_name}/contents/?ref=${encodeURIComponent(tak)}`,
+      { headers: koppen(sleutel), cache: "no-store" });
+    if (!a.ok) return null;
+    const soort = herkenRepo(await a.json());
+    return soort && { eigenaar: r.owner.login, repo: r.name, tak, soort };
+  }));
+  return kiesKluizen(gevonden.filter(Boolean));
+}
+
+// "Copain (eigen kluis) en samen (gedeeld)", voor onderaan de app.
+function kluizenInZin() {
+  const delen = [...(KLUIS ? [`${KLUIS.repo} (eigen kluis)`] : []), ...GEDEELD.map((g) => `${g.repo} (gedeeld)`)];
+  return delen.length > 1 ? `${delen.slice(0, -1).join(", ")} en ${delen[delen.length - 1]}` : delen[0] || "";
+}
+
+// Een repo uit een veld: "eigenaar/repo", ook geplakt als adres van GitHub.
+function leesRepoVeld(tekst) {
+  const m = /^(?:https?:\/\/github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec((tekst || "").trim());
+  return m ? { eigenaar: m[1], repo: m[2], tak: "main" } : null;
 }
 
 // Wat aan een item verandert door een wijziging die wacht: een nieuw blok,
@@ -98,12 +260,8 @@ function metWachtrij(pad, markdown) {
 
 // Na een verandering in de wachtrij zelf: de bestanden die ze raakt, opnieuw.
 function toonMetWachtrij(paden) {
-  if (!stand.items.length) return;
+  if (!stand.geladen) return;
   for (const pad of new Set(paden)) if (stand.echt.has(pad)) vervangNa(pad, stand.echt.get(pad));
-}
-
-function zoekTaak(regelnummer) {
-  return stand.items.findIndex((i) => i.bron === "taak" && i.regelnummer === regelnummer);
 }
 
 function zoekItem(pad, regelnummer) {
@@ -136,6 +294,7 @@ function vergeetSleutel() {
     localStorage.removeItem(KOPIE_OPSLAG);
     localStorage.removeItem(WACHTRIJ_OPSLAG);
     localStorage.removeItem(GEDACHTE_KLAD);
+    localStorage.removeItem(KLUIZEN_OPSLAG);
   } catch {
     // niets aan te doen
   }
@@ -201,7 +360,9 @@ function toonSleutelStand() {
   info.innerHTML = !heeftSleutel ? "" : (vervalt
     ? `De sleutel vervalt op ${ontsnap(korteDatum(vervalt))}. <button type="button" class="knop-link" data-verval-wijzig>Wijzigen</button>`
     : `Wanneer de sleutel vervalt, weet de app niet. <button type="button" class="knop-link" data-verval-wijzig>Invullen</button>`) +
-    ` · <button type="button" class="knop-link" data-nieuwe-sleutel>Nieuwe sleutel plakken</button>`;
+    ` · <button type="button" class="knop-link" data-nieuwe-sleutel>Nieuwe sleutel plakken</button>` +
+    `<br>Leest ${ontsnap(kluizenInZin())}. <button type="button" class="knop-link" data-repos-zoek>Opnieuw zoeken</button>` +
+    ` · <button type="button" class="knop-link" data-repos-wijzig>Zelf invullen</button>`;
 }
 
 // --- kopie op dit toestel ------------------------------------------------
@@ -223,7 +384,10 @@ function wisKopie() {
 function leesKopie() {
   try {
     const kopie = JSON.parse(localStorage.getItem(KOPIE_OPSLAG) || "null");
-    if (!kopie || typeof kopie.gelezen?.taken !== "string" || !Array.isArray(kopie.gelezen.mensen)) return null;
+    const g = kopie && kopie.gelezen;
+    const eigen = g && typeof g.taken === "string" && Array.isArray(g.mensen);
+    const gedeeld = g && Array.isArray(g.gedeeld) && g.gedeeld.length;
+    if (!eigen && !gedeeld) return null;
     return { moment: new Date(kopie.moment), gelezen: kopie.gelezen };
   } catch {
     return null;
@@ -243,9 +407,8 @@ function wanneerGelezen(moment) {
 // --- GitHub ----------------------------------------------------------------
 
 async function vraagGitHub(pad, sleutel, soort) {
-  const url =
-    `https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}` +
-    `/contents/${pad.split("/").map(encodeURIComponent).join("/")}?ref=${KLUIS.tak}`;
+  const { repo } = repoVan(pad);
+  const url = `${apiUrl(pad)}?ref=${encodeURIComponent(repo.tak)}`;
   const antwoord = await haal(url, {
     headers: {
       Accept: soort === "map" ? "application/vnd.github+json" : "application/vnd.github.raw+json",
@@ -261,10 +424,12 @@ async function vraagGitHub(pad, sleutel, soort) {
   }
   if (antwoord.status === 403 || antwoord.status === 404) {
     const fout = new Error(
-      `Geen toegang tot ${pad}. Heeft de sleutel toegang tot de inhoud van ${KLUIS.repo}?`
+      `Geen toegang tot ${padInZin(pad)}. Heeft de sleutel toegang tot de inhoud van ${repo.repo}?`
     );
     // Een 403 kan ook "te veel aanvragen" zijn; dat is geen geweigerde toegang.
     fout.toegang = antwoord.status === 404 || antwoord.headers.get("x-ratelimit-remaining") !== "0";
+    // Een bestand dat er niet is, geeft ook 404, net als een repo zonder toegang.
+    fout.ontbreekt = antwoord.status === 404;
     throw fout;
   }
   if (!antwoord.ok) {
@@ -274,42 +439,55 @@ async function vraagGitHub(pad, sleutel, soort) {
 }
 
 // Wat de app bij het openen leest, in één aanvraag aan de GraphQL-API in
-// plaats van één per bestand. Geeft { taken, agenda, mensen, werklijst }:
-// mensen is een lijst [naam, tekst of null]; werklijst kan null zijn.
+// plaats van één per bestand. Geeft { taken, agenda, mensen, werklijst,
+// meldingen, gedeeld }: de eerste vijf uit de eigen kluis (null zonder eigen
+// kluis), mensen is een lijst [naam, tekst of null], werklijst kan null zijn.
+// gedeeld is een lijst { id, taken, agenda } per gedeelde repo, of { id, fout }
+// als die niet te lezen was; een bestand dat er niet is, wordt "".
 // Lukt het zo niet (behalve bij een geweigerde sleutel), dan bestand per
 // bestand zoals vroeger.
 async function leesAlles(sleutel) {
+  let gelezen;
   try {
-    return await leesAllesInEens(sleutel);
+    gelezen = await leesAllesInEens(sleutel);
   } catch (fout) {
     // Geen bereik: de oude weg zou alleen langer op hetzelfde wachten.
     if (fout.sleutel || fout.toegang || fout.netwerk) throw fout;
-    return leesAllesLos(sleutel);
+    gelezen = await leesAllesLos(sleutel);
   }
+  // Zonder eigen kluis en zonder één gedeelde repo die lukte: geweigerd.
+  if (!KLUIS && gelezen.gedeeld.every((g) => g.fout)) {
+    const fout = new Error(gelezen.gedeeld[0].fout);
+    fout.toegang = true;
+    throw fout;
+  }
+  return gelezen;
 }
+
+const GEEN_EIGEN = { taken: null, agenda: null, mensen: [], werklijst: null, meldingen: null };
+
+// Een tekenreeks voor in een GraphQL-vraag. De namen van repo's en takken
+// bevatten alleen letters, cijfers, punten, streepjes en schuine strepen.
+const gqlTekst = (t) => JSON.stringify(String(t));
 
 async function leesAllesInEens(sleutel) {
   const blob = "... on Blob { text isTruncated isBinary }";
-  const vraag = `query($eigenaar: String!, $repo: String!, $taken: String!, $agenda: String!, $mensen: String!, $werklijst: String!, $meldingen: String!) {
-    repository(owner: $eigenaar, name: $repo) {
-      meldingen: object(expression: $meldingen) { ${blob} }
-      taken: object(expression: $taken) { ${blob} }
-      agenda: object(expression: $agenda) { ${blob} }
-      werklijst: object(expression: $werklijst) { ${blob} }
-      mensen: object(expression: $mensen) { ... on Tree { entries { name type object { ${blob} } } } }
-    }
-  }`;
-  const t = KLUIS.tak;
+  const t = KLUIS && KLUIS.tak;
+  const eigen = KLUIS ? `repository(owner: ${gqlTekst(KLUIS.eigenaar)}, name: ${gqlTekst(KLUIS.repo)}) {
+      meldingen: object(expression: ${gqlTekst(`${t}:${MELDINGEN}`)}) { ${blob} }
+      taken: object(expression: ${gqlTekst(`${t}:taken.md`)}) { ${blob} }
+      agenda: object(expression: ${gqlTekst(`${t}:agenda.md`)}) { ${blob} }
+      werklijst: object(expression: ${gqlTekst(`${t}:paesmans/bns-werklijst.md`)}) { ${blob} }
+      mensen: object(expression: ${gqlTekst(`${t}:mensen`)}) { ... on Tree { entries { name type object { ${blob} } } } }
+    }` : "";
+  const gedeeld = GEDEELD.map((g, n) => `g${n}: repository(owner: ${gqlTekst(g.eigenaar)}, name: ${gqlTekst(g.repo)}) {
+      taken: object(expression: ${gqlTekst(`${g.tak}:taken.md`)}) { ${blob} }
+      agenda: object(expression: ${gqlTekst(`${g.tak}:agenda.md`)}) { ${blob} }
+    }`).join("\n");
   const antwoord = await haal("https://api.github.com/graphql", {
     method: "POST",
     headers: { Authorization: `Bearer ${sleutel}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      query: vraag,
-      variables: {
-        eigenaar: KLUIS.eigenaar, repo: KLUIS.repo, taken: `${t}:taken.md`, agenda: `${t}:agenda.md`,
-        mensen: `${t}:mensen`, werklijst: `${t}:paesmans/bns-werklijst.md`, meldingen: `${t}:${MELDINGEN}`,
-      },
-    }),
+    body: JSON.stringify({ query: `query {\n${eigen}\n${gedeeld}\n}` }),
     cache: "no-store",
   });
   if (antwoord.status === 401) {
@@ -319,12 +497,28 @@ async function leesAllesInEens(sleutel) {
   }
   if (!antwoord.ok) throw new Error(`GraphQL antwoordde met ${antwoord.status}.`);
   const { data, errors } = await antwoord.json();
-  const repo = data && data.repository;
-  if (!repo || (errors && errors.length)) throw new Error("GraphQL gaf geen antwoord.");
+  if (!data) throw new Error("GraphQL gaf geen antwoord.");
 
   // Een te groot of binair bestand komt zonder volledige tekst: dat lezen we apart.
   const tekst = (obj, pad) =>
     !obj ? null : obj.isTruncated || obj.isBinary || obj.text == null ? vraagGitHub(pad, sleutel) : obj.text;
+
+  const gedeeldGelezen = Promise.all(GEDEELD.map(async (g, n) => {
+    const r = data[`g${n}`];
+    const id = repoId(g);
+    if (!r) return { id, fout: `Geen toegang tot ${g.repo}. Heeft de sleutel toegang tot de inhoud ervan?` };
+    const [taken, agenda] = await Promise.all([
+      tekst(r.taken, padIn(id, "taken.md")),
+      tekst(r.agenda, padIn(id, "agenda.md")),
+    ]);
+    return { id, taken: taken || "", agenda: agenda || "" };
+  }));
+
+  if (!KLUIS) return { ...GEEN_EIGEN, gedeeld: await gedeeldGelezen };
+  const repo = data.repository;
+  // Een gedeelde repo die niet lukt, telt niet; de eigen kluis wel.
+  const eigenFout = (errors || []).some((e) => !e.path || e.path[0] === "repository");
+  if (!repo || eigenFout) throw new Error("GraphQL gaf geen antwoord.");
   if (!repo.taken || !repo.agenda || !repo.mensen || !repo.mensen.entries) {
     throw new Error("GraphQL vond niet alles.");
   }
@@ -334,31 +528,55 @@ async function leesAllesInEens(sleutel) {
       const naam = b.name.slice(0, -3);
       return Promise.resolve(tekst(b.object, `mensen/${b.name}`)).then((x) => [naam, x]).catch(() => [naam, null]);
     });
-  const [taken, agenda, werklijst, notities, meldingen] = await Promise.all([
+  const [taken, agenda, werklijst, notities, meldingen, gedeeldeRepos] = await Promise.all([
     tekst(repo.taken, "taken.md"),
     tekst(repo.agenda, "agenda.md"),
     Promise.resolve(tekst(repo.werklijst, "paesmans/bns-werklijst.md")).catch(() => null),
     Promise.all(mensen),
     Promise.resolve(tekst(repo.meldingen, MELDINGEN)).catch(() => null),
+    gedeeldGelezen,
   ]);
-  return { taken, agenda, mensen: notities, werklijst, meldingen };
+  return { taken, agenda, mensen: notities, werklijst, meldingen, gedeeld: gedeeldeRepos };
+}
+
+// Een gedeelde repo bestand per bestand. Ontbreekt een bestand, dan is het leeg.
+async function leesGedeeldLos(g, sleutel) {
+  const id = repoId(g);
+  let ontbreekt = 0;
+  const lees = (bestand) => vraagGitHub(padIn(id, bestand), sleutel).catch((fout) => {
+    if (!fout.ontbreekt) throw fout;
+    ontbreekt++;
+    return "";
+  });
+  try {
+    const [taken, agenda] = await Promise.all([lees("taken.md"), lees("agenda.md")]);
+    // Allebei 404: dan is het de repo zelf die ontbreekt of niet mag.
+    if (ontbreekt === 2) return { id, fout: `Geen toegang tot ${g.repo}. Heeft de sleutel toegang tot de inhoud ervan?` };
+    return { id, taken, agenda };
+  } catch (fout) {
+    if (fout.netwerk || fout.sleutel) throw fout;
+    return { id, fout: fout.message };
+  }
 }
 
 // De oude weg: eerst taken, agenda en de lijst met mensen, dan elke notitie apart.
 async function leesAllesLos(sleutel) {
+  const gedeeld = Promise.all(GEDEELD.map((g) => leesGedeeldLos(g, sleutel)));
+  if (!KLUIS) return { ...GEEN_EIGEN, gedeeld: await gedeeld };
   const [taken, agenda, map] = await Promise.all([
     vraagGitHub("taken.md", sleutel),
     vraagGitHub("agenda.md", sleutel),
     vraagGitHub("mensen", sleutel, "map"),
   ]);
   const namen = map.filter((b) => b.name.endsWith(".md") && b.name !== "index.md").map((b) => b.name.slice(0, -3));
-  const [mensen, werklijst, meldingen] = await Promise.all([
+  const [mensen, werklijst, meldingen, gedeeldeRepos] = await Promise.all([
     Promise.all(namen.map((naam) =>
       vraagGitHub(`mensen/${naam}.md`, sleutel).then((t) => [naam, t]).catch(() => [naam, null]))),
     vraagGitHub("paesmans/bns-werklijst.md", sleutel).catch(() => null),
     vraagGitHub(MELDINGEN, sleutel).catch(() => null),
+    gedeeld,
   ]);
-  return { taken, agenda, mensen, werklijst, meldingen };
+  return { taken, agenda, mensen, werklijst, meldingen, gedeeld: gedeeldeRepos };
 }
 
 // --- schrijven in de kluis ---------------------------------------------------
@@ -375,8 +593,9 @@ function vanBase64(base64) {
 }
 
 function apiUrl(pad) {
-  return `https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}` +
-    `/contents/${pad.split("/").map(encodeURIComponent).join("/")}`;
+  const { repo, pad: binnen } = repoVan(pad);
+  return `https://api.github.com/repos/${repo.eigenaar}/${repo.repo}` +
+    `/contents/${binnen.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 function koppen(sleutel) {
@@ -433,8 +652,9 @@ function vingerafdruk(tekst) {
 // tweede keer te doen.
 async function wijzigBestand(pad, sleutel, bericht, wijzig, { alsNieuw = null, alleenNieuw = false, onzeker = null } = {}) {
   if (alleenNieuw && alsNieuw === null) alsNieuw = "";
+  const { repo } = repoVan(pad);
   for (let poging = 1; poging <= SCHRIJF_POGINGEN; poging++) {
-    const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
+    const lees = await haal(`${apiUrl(pad)}?ref=${encodeURIComponent(repo.tak)}`, { headers: koppen(sleutel), cache: "no-store" });
     let inhoud = alsNieuw;
     let sha = null;
     if (lees.ok) {
@@ -460,7 +680,7 @@ async function wijzigBestand(pad, sleutel, bericht, wijzig, { alsNieuw = null, a
       schrijf = await haal(apiUrl(pad), {
         method: "PUT",
         headers: koppen(sleutel),
-        body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), ...(sha ? { sha } : {}), branch: KLUIS.tak }),
+        body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), ...(sha ? { sha } : {}), branch: repo.tak }),
       });
     } catch (fout) {
       fout.onzeker = { sha, afdruk: vingerafdruk(nieuw) };
@@ -475,7 +695,7 @@ async function wijzigBestand(pad, sleutel, bericht, wijzig, { alsNieuw = null, a
     }
     if (schrijf.status === 401) throw new Error("De sleutel wordt niet aanvaard. Is hij verlopen?");
     if (schrijf.status === 403 || schrijf.status === 404) {
-      throw new Error(`De sleutel mag niet schrijven. Zet Contents op "Read and write" voor ${KLUIS.repo}.`);
+      throw new Error(`De sleutel mag niet schrijven. Zet Contents op "Read and write" voor ${repo.repo}.`);
     }
     throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
   }
@@ -1041,7 +1261,9 @@ function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "", elk
 
 // Een regel "- [ ] " zonder inspringing begint een item. De ingesprongen
 // regels erna horen er nog bij.
-function leesLijst(markdown, bron, mensen) {
+// `pad` is het pad van het bestand, met de repo ervoor als het een gedeelde is.
+function leesLijst(markdown, bron, mensen, pad = "") {
+  const gedeeld = pad ? deelPad(pad).gedeeld : null;
   const regels = markdown.split(/\r?\n/);
   const ruw = [];
   let huidige = null;
@@ -1106,7 +1328,8 @@ function leesLijst(markdown, bron, mensen) {
 
     return {
       bron,
-      pad: { taak: "taken.md", afspraak: "agenda.md" }[bron] || "",
+      pad: pad || { taak: "taken.md", afspraak: "agenda.md" }[bron] || "",
+      ...(gedeeld ? { gedeeld: gedeeld.repo } : {}),
       regelnummer: item.regelnummer,
       eersteRegel: item.regel,
       af: item.af,
@@ -1504,7 +1727,9 @@ function toonFilters() {
 
 function soortBadge(i) {
   if (i.bron === "vraag") return `<span class="badge">Vraag aan ${ontsnap(i.personen[0] || "")}</span>`;
-  return i.bron === "afspraak" ? `<span class="badge">Afspraak</span>` : badge(i.categorie);
+  // Uit een gedeelde repo, als dit toestel ook een eigen kluis leest.
+  const samen = i.gedeeld && KLUIS ? ` <span class="badge badge-samen">Samen</span>` : "";
+  return (i.bron === "afspraak" ? `<span class="badge">Afspraak</span>` : badge(i.categorie)) + samen;
 }
 
 function badge(categorie) {
@@ -1629,6 +1854,7 @@ const MAX_DAGNOTITIES = 30;
 
 // Eén aanvraag voor de lijst van alle bestanden in de kluis.
 function boom(sleutel) {
+  if (!KLUIS) return Promise.resolve([]);
   if (!stand.boom) {
     stand.boom = fetch(`https://api.github.com/repos/${KLUIS.eigenaar}/${KLUIS.repo}/git/trees/${KLUIS.tak}?recursive=1`,
       { headers: koppen(sleutel), cache: "no-store" })
@@ -1999,15 +2225,16 @@ function openDetail(index) {
   el("detail-verplaatst").textContent = i.verplaatst ? verplaatstTekst(i.verplaatst) +
     (i.verplaatst >= VAAK_VERPLAATST ? ". Anders aanpakken, aan iemand geven, of verwijderen?" : "") : "";
   el("detail-verplaatst").classList.toggle("stil", i.verplaatst >= VAAK_VERPLAATST);
-  el("detail-bron").textContent = `${i.pad}, ${i.regelnummer ? `regel ${i.regelnummer}` : kaal(i.sectie || "")}` +
+  el("detail-bron").textContent = `${padInZin(i.pad)}, ${i.regelnummer ? `regel ${i.regelnummer}` : kaal(i.sectie || "")}` +
     (i.bron === "bns" ? " — alleen lezen, bijwerken in Obsidian" : "");
   el("detail-tekst").innerHTML = opmaak(i.tekst);
   el("detail-herkomst").innerHTML = (i.herkomst ? opmaak(i.herkomst) : "—") +
     (i.opToestel ? ` <span class="op-toestel">(wacht op bereik: nog niet in de kluis)</span>` : "");
   el("afvinken").hidden = !AFVINK_BERICHT[i.bron] || i.af;
   el("naar-agenda").hidden = i.bron !== "afspraak" || i.af || !i.termijn;
-  const losseNamen = (i.bron === "afspraak" || i.bron === "taak") && !i.af ? vindNamen(kaalBlok(i)) : [];
-  const kanKoppelen = (i.bron === "afspraak" || i.bron === "taak") && !i.af;
+  // Koppelen zet een link naar mensen/ in de eigen kluis: niet in een gedeelde repo.
+  const kanKoppelen = (i.bron === "afspraak" || i.bron === "taak") && !i.af && !i.gedeeld;
+  const losseNamen = kanKoppelen ? vindNamen(kaalBlok(i)) : [];
   el("koppelen").hidden = !kanKoppelen;
   el("koppelen").innerHTML = losseNamen.map((g) =>
     `<button type="button" class="knop knop-tweede" data-koppel-naam="${ontsnap(g.naam)}" data-koppel-bestand="${ontsnap(g.bestand)}">Koppelen aan ${ontsnap(g.naam)}</button>`).join("") +
@@ -2260,7 +2487,10 @@ function alleAfsprakenNaarAgenda() {
 // notities erbij. Elk woord moet erin staan; hoofdletters en accenten tellen
 // niet.
 
-const SOORT_VAN_PAD = (pad) => (pad === "taken.md" ? "taak" : pad === "agenda.md" ? "afspraak" : "belofte");
+const SOORT_VAN_PAD = (pad) => {
+  const binnen = deelPad(pad).pad;
+  return binnen === "taken.md" ? "taak" : binnen === "agenda.md" ? "afspraak" : "belofte";
+};
 
 // Hetzelfde als plat(), maar teken per teken, zodat de plaatsen gelijk blijven
 // en een treffer in de oorspronkelijke tekst aangeduid kan worden.
@@ -2273,6 +2503,7 @@ function platGelijk(tekst) {
 const SESSIES_LOS = 40;
 
 async function leesSessies(sleutel) {
+  if (!KLUIS) return [];
   const blob = "... on Blob { text isTruncated isBinary }";
   try {
     const antwoord = await fetch("https://api.github.com/graphql", {
@@ -2324,7 +2555,7 @@ function zoekIndex() {
     const bestand = pad.replace(/^mensen\//, "").replace(/\.md$/, "");
     const items = soort === "belofte"
       ? [...leesBeloftes(md, bestand, stand.mensen, true), ...leesVragen(md, bestand, stand.mensen, true)]
-      : leesLijst(md, soort, stand.mensen);
+      : leesLijst(md, soort, stand.mensen, pad);
     for (const i of items) {
       const open = stand.items.findIndex((j) => !j.af && j.pad === i.pad && j.regelnummer === i.regelnummer);
       const af = i.tekst.match(/✅ (\d{4}-\d{2}-\d{2})/);
@@ -2437,7 +2668,7 @@ function huidigTab() {
 }
 
 function toon() {
-  if (!stand.items.length) return;
+  if (!stand.geladen) return;
   const tab = huidigTab();
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("actief", a.dataset.tab === tab));
   el("paneel-vandaag").hidden = tab !== "vandaag";
@@ -2477,9 +2708,13 @@ async function laad() {
   el("sleutel").hidden = heeftSleutel;
   el("tabs").hidden = !heeftSleutel;
   el("vernieuwen").hidden = !heeftSleutel;
-  el("gedachte-open").hidden = !heeftSleutel;
   el("zoek-open").hidden = !heeftSleutel;
   el("vergeten").hidden = !heeftSleutel;
+  if (heeftSleutel) await bepaalKluizen(sleutel);
+  // Gedachten en de werklijst staan in de eigen kluis.
+  el("gedachte-open").hidden = !heeftSleutel || !KLUIS;
+  document.querySelectorAll('#tabs a[data-tab="bns"]').forEach((a) => { a.hidden = !KLUIS; });
+  if (!KLUIS && location.hash === "#bns") location.hash = "#vandaag";
   toonSleutelStand();
   if (!heeftSleutel) {
     ["tegels", "snelformulier", "snel-namen", "snel-voorbeeld", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns", "paneel-zoeken"].forEach((id) => (el(id).hidden = true));
@@ -2524,9 +2759,26 @@ async function laad() {
   const nu = new Date();
   stand.uitKopie = false;
   bewaarKopie(gelezen, nu);
-  meld(`Gelezen om ${nu.toLocaleTimeString("nl-BE", { hour: "2-digit", minute: "2-digit" })}.`);
+  meld(`Gelezen om ${nu.toLocaleTimeString("nl-BE", { hour: "2-digit", minute: "2-digit" })}.` +
+    stand.onleesbaar.map((g) => ` ${g.fout}`).join(""), stand.onleesbaar.length > 0);
   toon();
   verwerkWachtrij();
+}
+
+// Welke repo's dit toestel leest: wat bewaard is, of anders zelf zoeken bij
+// GitHub en het bewaren. Lukt zoeken niet (geen bereik, of niets gevonden),
+// dan de eigen kluis van vroeger, zonder het te bewaren: de volgende keer
+// zoekt de app opnieuw.
+async function bepaalKluizen(sleutel) {
+  let kluizen = leesKluizen();
+  if (!kluizen) {
+    meld("Bezig met kijken welke repo's de sleutel mag lezen…");
+    try {
+      kluizen = await zoekRepos(sleutel);
+      if (kluizen) bewaarKluizen(kluizen);
+    } catch { /* dan de eigen kluis van vroeger */ }
+  }
+  zetKluizen(kluizen);
 }
 
 // Zet wat leesAlles() gaf (of de kopie ervan) om in de stand van de app.
@@ -2549,10 +2801,19 @@ function verwerkGelezen(gelezen) {
   stand.boom = null;
   stand.gezien = new Map();
   stand.bestanden = new Map();
-  stand.bronnen = new Map([["taken.md", taken], ["agenda.md", agenda],
+  // De gedeelde repo's die dit toestel nu leest; wat er nog van een andere in
+  // de kopie staat, valt weg.
+  const ids = new Set(GEDEELD.map(repoId));
+  const gedeeld = (gelezen.gedeeld || []).filter((g) => ids.has(g.id));
+  stand.onleesbaar = gedeeld.filter((g) => g.fout);
+  const gedeeldeBronnen = gedeeld.filter((g) => !g.fout)
+    .flatMap((g) => [[padIn(g.id, "taken.md"), g.taken || ""], [padIn(g.id, "agenda.md"), g.agenda || ""]]);
+  const eigen = typeof taken === "string" ? [["taken.md", taken], ["agenda.md", agenda]] : [];
+  stand.bronnen = new Map([...eigen, ...gedeeldeBronnen,
     ...notities.filter(([, t]) => t).map(([naam, t]) => [`mensen/${naam}.md`, t])]);
-  stand.items = [...leesLijst(taken, "taak", mensen), ...leesLijst(agenda, "afspraak", mensen), ...beloftes.flat(),
+  stand.items = [...[...eigen, ...gedeeldeBronnen].flatMap(([pad, md]) => leesBestand(pad, md)), ...beloftes.flat(),
     ...(werklijst ? werklijstItems(werklijst, mensen) : [])];
+  stand.geladen = true;
   if (!stand.maand) {
     const nu = vandaag();
     stand.maand = new Date(nu.getFullYear(), nu.getMonth(), 1);
@@ -2667,7 +2928,8 @@ const WACHT_BEWERKINGEN = {
 // Bestanden die in de lijsten staan (taken, agenda, mensen/). De inbox en de
 // gedachten niet: die zijn er alleen om in te schrijven.
 function inLijsten(pad) {
-  return pad === "taken.md" || pad === "agenda.md" || /^mensen\/[^/]+\.md$/.test(pad);
+  const binnen = deelPad(pad).pad;
+  return binnen === "taken.md" || binnen === "agenda.md" || /^mensen\/[^/]+\.md$/.test(pad);
 }
 
 // Wijzigingen aan een bestaand blok, met bereik en zonder: elk geeft
@@ -2940,7 +3202,7 @@ function zetInWachtrij(opdracht, fout = null, reden = "bereik") {
   if (!bewaarWachtrij(rij)) throw new Error("Geen bereik, en deze browser laat niet toe dat het op het toestel bewaard wordt.");
   if (inLijsten(opdracht.pad)) {
     toonMetWachtrij([opdracht.pad]);
-    if (stand.items.length) toon();
+    if (stand.geladen) toon();
   }
   toonWachtrij();
 }
@@ -2967,7 +3229,7 @@ async function verwerkWachtrij() {
         try {
           const nieuw = await voerUit(sleutel, opdracht);
           bewaarWachtrij(leesWachtrij().filter((o) => o.id !== opdracht.id));
-          if (stand.items.length && inLijsten(opdracht.pad)) vervangNa(opdracht.pad, nieuw);
+          if (stand.geladen && inLijsten(opdracht.pad)) vervangNa(opdracht.pad, nieuw);
           if (opdracht.soort !== "melding") gelukt++;
           await meldInInbox(sleutel, opdracht);
         } catch (fout) {
@@ -2986,7 +3248,7 @@ async function verwerkWachtrij() {
   } finally {
     wachtrijBezig = false;
   }
-  if ((gelukt || geweigerd) && stand.items.length) toon();
+  if ((gelukt || geweigerd) && stand.geladen) toon();
   if (gelukt && !el("gedachte").hidden) toonGedachten();
   if (gelukt) meld(gelukt === 1 ? "Wat zonder bereik wachtte, is weggeschreven." : `${gelukt} dingen die zonder bereik wachtten, zijn weggeschreven.`);
   toonWachtrij();
@@ -3349,7 +3611,7 @@ async function bewaarWacht(index, naam) {
       nieuweNaam ? `"${item.onderwerp}" wacht op ${nieuweNaam}` : `"${item.onderwerp}" wacht niet meer`);
     if (!resultaat) { heropenNaWacht(item, nieuweNaam ? `dat je op ${nieuweNaam} wacht` : "dat je niet meer wacht"); return; }
     toon();
-    openDetail(zoekTaak(resultaat.regelnummer));
+    openDetail(zoekItem(item.pad, resultaat.regelnummer));
     meld(nieuweNaam ? `Je wacht op ${nieuweNaam}.` : "Je wacht hier niet meer op iemand.");
   } catch (fout) {
     meld(fout.message, true);
@@ -3608,6 +3870,7 @@ function openAfspraak(dag = "", vooraf = null) {
     el("afspraak-tekst").value = vooraf.tekst || "";
     el("afspraak-persoon").value = vooraf.bestand || "";
   }
+  vulWaar("afspraak-waar", vooraf && vooraf.waar !== undefined ? vooraf.waar : standaardWaar());
   el("afspraak").hidden = false;
   el("sluier").hidden = false;
   el("afspraak-tekst").focus();
@@ -3709,24 +3972,32 @@ function afspraakTekst(tekst, bestand) {
 }
 
 // Schrijft een nieuwe afspraak weg. Geeft true als het lukte.
-async function schrijfAfspraak({ tekst, datum, bestand }) {
+// `waar` is de gedeelde repo ("eigenaar/repo"), of leeg voor de eigen kluis.
+// In een gedeelde repo blijft de tekst helemaal letterlijk: geen links naar
+// mensen/ (die staan in de eigen kluis, niet bij de ander), en geen melding in
+// de inbox, want app-nakijken koppelt alleen namen in de eigen kluis.
+async function schrijfAfspraak({ tekst, datum, bestand, waar = standaardWaar() }) {
   const sleutel = leesSleutel();
   if (!sleutel || !tekst.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(datum)) return false;
-  const gekoppeld = koppelNamen(tekst);
-  const regels = vinkjeRegels(afspraakTekst(gekoppeld.tekst, bestand), iso(vandaag()), [`[due:: ${datum}]`]);
+  const gekoppeld = waar ? { tekst, gekoppeld: [] } : koppelNamen(tekst);
+  const volTekst = waar ? tekst : afspraakTekst(gekoppeld.tekst, bestand);
+  const regels = vinkjeRegels(volTekst, iso(vandaag()), [`[due:: ${datum}]`]);
+  const pad = padIn(waar, "agenda.md");
   meld("Bezig met bewaren…");
   try {
-    const nieuw = await schrijfOfWacht(sleutel, { soort: "afspraak", pad: "agenda.md",
-      bericht: "Afspraak toegevoegd via de app", args: { regels }, beschrijving: `afspraak op ${korteDatum(datum)}`,
-      melding: `afspraak op ${datum}`, moment: nu(), meldTekst: afspraakTekst(gekoppeld.tekst, bestand) });
+    const nieuw = await schrijfOfWacht(sleutel, { soort: "afspraak", pad,
+      bericht: "Afspraak toegevoegd via de app", args: { regels },
+      beschrijving: `afspraak op ${korteDatum(datum)}${inWaar(waar)}`,
+      ...(waar ? {} : { melding: `afspraak op ${datum}`, moment: nu(), meldTekst: volTekst }) });
     if (nieuw === null) { meldWacht("de afspraak"); return true; }
-    vervangAfspraken(nieuw);
+    vervangNa(pad, nieuw);
     stand.gekozenDag = datum;
     const d = vanISO(datum);
     stand.maand = new Date(d.getFullYear(), d.getMonth(), 1);
     toon();
     const namen = gekoppeld.gekoppeld.map((g) => g.naam);
-    meld(`Afspraak op ${datumInZin(datum)} bewaard${namen.length ? `, gekoppeld aan ${namen.join(" en ")}` : ""}.`);
+    meld(`Afspraak op ${datumInZin(datum)} bewaard${inWaar(waar)}` +
+      `${namen.length ? `, gekoppeld aan ${namen.join(" en ")}` : ""}.`);
     return true;
   } catch (fout) {
     meld(fout.message, true);
@@ -3740,6 +4011,7 @@ async function bewaarAfspraak() {
     tekst: el("afspraak-tekst").value,
     datum: el("afspraak-datum").value,
     bestand: el("afspraak-persoon").value,
+    waar: el("afspraak-waar").value,
   });
   el("afspraak-knop").disabled = false;
   if (gelukt) sluitAfspraak();
@@ -3758,6 +4030,7 @@ function openNieuw(vooraf = null) {
     el("nieuw-termijn").value = vooraf.termijn || "";
     el("nieuw-wacht").value = vooraf.wacht || "";
   }
+  vulWaar("nieuw-waar", vooraf && vooraf.waar !== undefined ? vooraf.waar : standaardWaar());
   el("nieuw-termijn").min = iso(vandaag());
   el("nieuw").hidden = false;
   el("sluier").hidden = false;
@@ -3774,19 +4047,22 @@ function volledig({ tekst, categorie, termijn }) {
 }
 
 // Schrijft een nieuwe taak weg en geeft het onderwerp terug, of null als het niet lukte.
-async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht, elke = "" }) {
+// `waar` zoals bij schrijfAfspraak.
+async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht, elke = "", waar = standaardWaar() }) {
   const sleutel = leesSleutel();
   if (!sleutel || !volledig({ tekst, categorie, termijn })) return null;
   meld("Bezig met toevoegen…");
   try {
-    const gekoppeld = koppelNamen(tekst);
+    const gekoppeld = waar ? { tekst, gekoppeld: [] } : koppelNamen(tekst);
     const args = { tekst: gekoppeld.tekst, categorie, termijn, datum: iso(vandaag()), wacht: schoneNaam(wacht || ""),
       elke: HERHALINGEN.includes(elke) ? elke : "" };
-    const nieuw = await schrijfOfWacht(sleutel, { soort: "taak", pad: "taken.md", bericht: "Taak toegevoegd via de app",
-      args, beschrijving: `nieuwe taak "${onderwerpVan(tekst)}"`, melding: "taak", moment: nu(), meldTekst: gekoppeld.tekst });
+    const pad = padIn(waar, "taken.md");
+    const nieuw = await schrijfOfWacht(sleutel, { soort: "taak", pad, bericht: "Taak toegevoegd via de app",
+      args, beschrijving: `nieuwe taak "${onderwerpVan(tekst)}"${inWaar(waar)}`,
+      ...(waar ? {} : { melding: "taak", moment: nu(), meldTekst: gekoppeld.tekst }) });
     if (nieuw === null) { meldWacht("de nieuwe taak"); return onderwerpVan(tekst); }
-    vervangTaken(nieuw);
-    const onderwerp = onderwerpVan(tekst.replace(/\s+/g, " ").trim()) +
+    vervangNa(pad, nieuw);
+    const onderwerp = onderwerpVan(tekst.replace(/\s+/g, " ").trim()) + inWaar(waar) +
       (gekoppeld.gekoppeld.length ? `, gekoppeld aan ${gekoppeld.gekoppeld.map((g) => g.naam).join(" en ")}` : "");
     toon();
     meld(`Toegevoegd: ${onderwerp}.`);
@@ -3805,6 +4081,7 @@ async function bewaarNieuweTaak() {
     termijn: el("nieuw-termijn").value,
     wacht: el("nieuw-wacht").value,
     elke: el("nieuw-elke").value,
+    waar: el("nieuw-waar").value,
   });
   el("nieuw-knop").disabled = false;
   if (!gelukt) return;
@@ -3864,14 +4141,18 @@ function datumOpEinde(woorden) {
   return null;
 }
 
+// #samen zet een taak of afspraak in de (eerste) gedeelde repo, als dit
+// toestel er een leest.
 function leesSnel(regel) {
   let categorie = "";
   let wacht = "";
+  let waar = standaardWaar();
   const woorden = [];
   for (const woord of regel.trim().split(/\s+/).filter(Boolean)) {
     const cat = woord.match(/^#([\p{L}]+)$/u);
     const wie = woord.match(/^@([\p{L}][\p{L}'-]*)$/u);
-    if (cat && SNEL_CATEGORIE[cat[1].toLowerCase()]) categorie = SNEL_CATEGORIE[cat[1].toLowerCase()];
+    if (cat && cat[1].toLowerCase() === "samen" && GEDEELD.length) waar = repoId(GEDEELD[0]);
+    else if (cat && SNEL_CATEGORIE[cat[1].toLowerCase()]) categorie = SNEL_CATEGORIE[cat[1].toLowerCase()];
     else if (wie) wacht = wie[1].replace(/-/g, " ");
     else woorden.push(woord);
   }
@@ -3882,7 +4163,7 @@ function leesSnel(regel) {
     woorden.splice(woorden.length - datum[1]);
     if (/^(tegen|op|voor)$/i.test(woorden[woorden.length - 1] || "")) woorden.pop();
   }
-  return { tekst: woorden.join(" "), categorie, termijn, wacht };
+  return { tekst: woorden.join(" "), categorie, termijn, wacht, waar };
 }
 
 // "belofte …", "belofte van …" of "afspraak …" vooraan maakt van de snelle
@@ -3908,6 +4189,7 @@ function leesSnelSoort(regel) {
     termijn: t.termijn,
     persoon,
     bestand: persoon ? naamNaarBestand(persoon) : null,
+    waar: t.waar,
   };
 }
 
@@ -3933,8 +4215,8 @@ function toonSnelAnders(t) {
     nodig = !p ? "de persoon, met @Naam" : "";
   } else {
     const wie = p ? ` · met ${ontsnap(p.voornaam)}` : t.persoon ? ` · ${ontsnap(t.persoon)}${ontsnap(uitlegNaam(t.persoon))}` : "";
-    const namen = vindNamen(t.tekst).filter((g) => g.bestand !== t.bestand).map((g) => g.naam);
-    kop = `Afspraak · ${datum || "<em>geen datum</em>"}${wie}${namen.length ? ` · koppelt ${ontsnap(namen.join(", "))}` : ""}`;
+    const namen = t.waar ? [] : vindNamen(t.tekst).filter((g) => g.bestand !== t.bestand).map((g) => g.naam);
+    kop = `Afspraak${ontsnap(inWaar(t.waar))} · ${datum || "<em>geen datum</em>"}${wie}${namen.length ? ` · koppelt ${ontsnap(namen.join(", "))}` : ""}`;
     nodig = !t.termijn ? "een datum op het einde, zoals morgen, vr of 21/12" : "";
   }
   return `<div class="soort">${kop}</div><div>${opmaak(t.tekst) || "<em>nog geen tekst</em>"}</div>` +
@@ -3950,7 +4232,7 @@ function toonSnel() {
   if (soort.soort !== "taak") { vak.innerHTML = toonSnelAnders(soort); return; }
   const t = leesSnel(regel);
   const delen = [
-    `Taak · ${t.categorie || "<em>geen categorie</em>"}`,
+    `Taak${ontsnap(inWaar(t.waar))} · ${t.categorie || "<em>geen categorie</em>"}`,
     t.termijn ? `${korteDatum(t.termijn)} (${relatief(t.termijn)})` : "<em>geen einddatum</em>",
   ];
   if (t.wacht) {
@@ -3960,7 +4242,7 @@ function toonSnel() {
       : " (niet in mensen/)";
     delen.push(`wacht op ${ontsnap(t.wacht)}${ontsnap(uitleg)}`);
   }
-  const teKoppelen = vindNamen(t.tekst).map((g) => g.naam);
+  const teKoppelen = t.waar ? [] : vindNamen(t.tekst).map((g) => g.naam);
   if (teKoppelen.length) delen.push(`koppelt ${ontsnap(teKoppelen.join(", "))}`);
   const nodig = [!t.categorie && "#paesmans, #bns of #persoonlijk", !t.termijn && "een datum op het einde, zoals morgen, vr of 21/12"]
     .filter(Boolean);
@@ -4020,7 +4302,7 @@ async function bewaarSnel() {
     if (!soort.tekst.trim()) return;
     if (!soort.termijn) { openAfspraak("", soort); return; }
     el("snelknop").disabled = true;
-    gelukt = await schrijfAfspraak({ tekst: soort.tekst, datum: soort.termijn, bestand: soort.bestand || "" });
+    gelukt = await schrijfAfspraak({ tekst: soort.tekst, datum: soort.termijn, bestand: soort.bestand || "", waar: soort.waar });
   } else {
     const t = leesSnel(el("snelveld").value);
     if (!t.tekst.trim()) return;
@@ -4327,6 +4609,7 @@ function regelsUitPatch(patch, soort, bestand = null) {
 }
 
 async function leesWeek(sleutel) {
+  if (!KLUIS) return [];
   const sinds = vandaag();
   sinds.setDate(sinds.getDate() - 7);
   const commits = [];
@@ -4462,6 +4745,8 @@ el("sleutelformulier").addEventListener("submit", (gebeurtenis) => {
     return;
   }
   bewaarVervaldatum(el("sleutel-vervalt").value);
+  // Een nieuwe sleutel kan andere repo's mogen: opnieuw zoeken.
+  bewaarKluizen(null);
   el("sleutelveld").value = "";
   el("sleutel-vervalt").value = "";
   laad();
@@ -4473,6 +4758,14 @@ document.addEventListener("click", (g) => {
   if (g.target.closest("[data-nieuwe-sleutel]")) {
     el("sleutel").hidden = false;
     el("sleutelveld").focus();
+  } else if (g.target.closest("[data-repos-zoek]")) {
+    bewaarKluizen(null);
+    laad();
+  } else if (g.target.closest("[data-repos-wijzig]")) {
+    el("repos-eigen").value = KLUIS ? repoId(KLUIS) : "";
+    el("repos-gedeeld").value = GEDEELD.map(repoId).join("\n");
+    el("reposformulier").hidden = false;
+    el("repos-eigen").focus();
   } else if (g.target.closest("[data-verval-wijzig]")) {
     el("vervalveld").value = leesVervaldatum();
     el("vervalformulier").hidden = false;
@@ -4486,6 +4779,29 @@ el("vervalformulier").addEventListener("submit", (g) => {
   toonSleutelStand();
 });
 el("verval-annuleer").addEventListener("click", () => { el("vervalformulier").hidden = true; });
+
+// Zelf invullen welke repo's dit toestel leest, als zoeken ze niet vindt.
+el("reposformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  const eigenVeld = el("repos-eigen").value.trim();
+  const eigen = eigenVeld ? leesRepoVeld(eigenVeld) : null;
+  const regels = el("repos-gedeeld").value.split(/[\n,]+/).map((r) => r.trim()).filter(Boolean);
+  const gedeeld = regels.map(leesRepoVeld);
+  if ((eigenVeld && !eigen) || gedeeld.some((r) => !r)) {
+    meld('Schrijf een repo als "eigenaar/naam", één per regel.', true);
+    return;
+  }
+  if (!eigen && !gedeeld.length) {
+    meld("Vul minstens één repo in.", true);
+    return;
+  }
+  // De tak blijft wat al gekend was; anders main.
+  const tak = (r) => ({ ...r, tak: [KLUIS, ...GEDEELD].find((k) => k && repoId(k) === repoId(r))?.tak || "main" });
+  bewaarKluizen({ kluis: eigen && tak(eigen), gedeeld: gedeeld.filter((r) => !eigen || repoId(r) !== repoId(eigen)).map(tak) });
+  el("reposformulier").hidden = true;
+  laad();
+});
+el("repos-annuleer").addEventListener("click", () => { el("reposformulier").hidden = true; });
 
 el("vernieuwen").addEventListener("click", laad);
 el("vergeten").addEventListener("click", () => {
@@ -4722,7 +5038,7 @@ el("wachtrij").addEventListener("click", (g) => {
     const rij = leesWachtrij();
     bewaarWachtrij(rij.filter((o) => o.id !== weg.dataset.wachtrijWeg));
     toonMetWachtrij(rij.filter((o) => o.id === weg.dataset.wachtrijWeg).map((o) => o.pad));
-    if (stand.items.length) toon();
+    if (stand.geladen) toon();
     toonWachtrij();
   }
 });

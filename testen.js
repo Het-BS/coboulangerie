@@ -364,7 +364,7 @@ test("bewerkGedachte en verwijderGedachte", () => {
 
 test("leesSnel: categorie, wacht en datum op het einde", () => {
   gelijk(app("leesSnel")("Paul bellen over de printers #bns @Tom ma"),
-    { tekst: "Paul bellen over de printers", categorie: "BNS", termijn: "2026-12-21", wacht: "Tom" });
+    { tekst: "Paul bellen over de printers", categorie: "BNS", termijn: "2026-12-21", wacht: "Tom", waar: "" });
   gelijk(app("leesSnel")("Iets tegen volgende week #p").termijn, "2026-12-21");
   gelijk(app("leesSnel")("Iets 5/1").termijn, "2027-01-05");
 });
@@ -970,6 +970,197 @@ testWacht("gedachte zonder bereik: wacht, met het uur van toen, en komt later in
     context.localStorage = oud;
     context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
   }
+});
+
+// --- meerdere repo's ---------------------------------------------------------------------------
+//
+// Verzonnen repo's: "Voorbeeld/kluis" als eigen kluis, "Voorbeeld/samen" als
+// gedeelde. Na elke test weer de eigen kluis van vroeger, zonder gedeelde.
+
+function metRepos(kluizen, doe) {
+  app("zetKluizen")(kluizen);
+  try { return doe(); } finally { app("zetKluizen")(null); }
+}
+const TWEE = { kluis: { eigenaar: "Voorbeeld", repo: "kluis", tak: "main" }, gedeeld: [{ eigenaar: "Voorbeeld", repo: "samen", tak: "main" }] };
+const ALLEEN_SAMEN = { kluis: null, gedeeld: [{ eigenaar: "Voorbeeld", repo: "samen", tak: "main" }] };
+
+test("herkenRepo: eigen kluis, gedeelde repo of geen van beide", () => {
+  const b = (...namen) => namen.map((n) => (n.endsWith("/") ? { name: n.slice(0, -1), type: "dir" } : { name: n, type: "file" }));
+  gelijk(app("herkenRepo")(b("mensen/", "taken.md", "agenda.md")), "kluis");
+  gelijk(app("herkenRepo")(b("agenda.md", "taken.md")), "gedeeld");
+  gelijk(app("herkenRepo")(b("agenda.md")), "gedeeld");
+  gelijk(app("herkenRepo")(b("mensen/", "agenda.md")), "gedeeld", "zonder taken.md geen eigen kluis");
+  gelijk(app("herkenRepo")(b("index.html", "app.js")), null);
+});
+
+test("kiesKluizen: de eerste eigen kluis en alle gedeelde", () => {
+  const r = (repo, soort) => ({ eigenaar: "Voorbeeld", repo, tak: "main", soort });
+  gelijk(app("kiesKluizen")([r("samen", "gedeeld"), r("kluis", "kluis"), r("tweede", "kluis")]),
+    { kluis: { eigenaar: "Voorbeeld", repo: "kluis", tak: "main" }, gedeeld: [{ eigenaar: "Voorbeeld", repo: "samen", tak: "main" }] });
+  gelijk(app("kiesKluizen")([r("samen", "gedeeld")]), ALLEEN_SAMEN);
+  gelijk(app("kiesKluizen")([]), null);
+});
+
+test("deelPad: de eigen kluis zonder voorvoegsel, een gedeelde repo met", () => {
+  metRepos(TWEE, () => {
+    const eigen = app("deelPad")("taken.md");
+    gelijk([eigen.repo.repo, eigen.pad, eigen.gedeeld], ["kluis", "taken.md", null]);
+    const samen = app("deelPad")("Voorbeeld/samen:agenda.md");
+    gelijk([samen.repo.repo, samen.pad, samen.gedeeld.repo], ["samen", "agenda.md", "samen"]);
+    gelijk(app("deelPad")("mensen/jan-peeters.md").pad, "mensen/jan-peeters.md");
+    gelijk(app("padIn")("Voorbeeld/samen", "taken.md"), "Voorbeeld/samen:taken.md");
+    gelijk(app("padIn")("", "taken.md"), "taken.md");
+    gelijk(app("padInZin")("Voorbeeld/samen:agenda.md"), "agenda.md in samen");
+    gelijk(app("apiUrl")("Voorbeeld/samen:agenda.md"), "https://api.github.com/repos/Voorbeeld/samen/contents/agenda.md");
+    gelijk(app("apiUrl")("taken.md"), "https://api.github.com/repos/Voorbeeld/kluis/contents/taken.md");
+    gooit(() => app("apiUrl")("Voorbeeld/weg:agenda.md"), "leest Voorbeeld/weg niet meer");
+  });
+  metRepos(ALLEEN_SAMEN, () => gooit(() => app("apiUrl")("taken.md"), "geen eigen kluis"));
+});
+
+test("zetKluizen: zonder iets bewaard de eigen kluis van vroeger", () => {
+  app("zetKluizen")(null);
+  gelijk([app("KLUIS").repo, app("GEDEELD").length], ["Copain", 0]);
+});
+
+test("leesBestand: een gedeelde agenda krijgt haar eigen pad", () => {
+  metRepos(TWEE, () => {
+    const md = regels("## Wat eraan komt", "", "- [ ] Etentje bij de buren om 19u — 2026-12-18, eigen zeggen, via de app [due:: 2026-12-26]");
+    const [a] = app("leesBestand")("Voorbeeld/samen:agenda.md", md);
+    gelijk([a.bron, a.pad, a.gedeeld, a.termijn], ["afspraak", "Voorbeeld/samen:agenda.md", "samen", "2026-12-26"]);
+    gelijk(app("hoortBij")(a, "Voorbeeld/samen:agenda.md"), true);
+    gelijk(app("hoortBij")(a, "agenda.md"), false, "niet bij de agenda van de eigen kluis");
+    const [b] = app("leesBestand")("agenda.md", md);
+    gelijk([b.pad, b.gedeeld], ["agenda.md", undefined]);
+    gelijk([app("inLijsten")("Voorbeeld/samen:taken.md"), app("SOORT_VAN_PAD")("Voorbeeld/samen:taken.md")], [true, "taak"]);
+  });
+});
+
+test("leesSnel: #samen zet een taak of afspraak in de gedeelde repo", () => {
+  metRepos(TWEE, () => {
+    gelijk(app("leesSnel")("Cadeau kopen #samen #pe vr"),
+      { tekst: "Cadeau kopen", categorie: "Persoonlijk", termijn: "2026-12-25", wacht: "", waar: "Voorbeeld/samen" });
+    gelijk(app("leesSnelSoort")("afspraak etentje om 19u #samen morgen").waar, "Voorbeeld/samen");
+    gelijk(app("leesSnel")("Cadeau kopen #pe vr").waar, "", "zonder #samen in de eigen kluis");
+  });
+  metRepos(ALLEEN_SAMEN, () => gelijk(app("leesSnel")("Cadeau kopen #pe vr").waar, "Voorbeeld/samen", "zonder eigen kluis altijd samen"));
+  gelijk(app("leesSnel")("Iets #samen vr").waar, "", "zonder gedeelde repo telt #samen niet");
+});
+
+test("verwerkGelezen: zonder eigen kluis alleen de gedeelde repo", () => {
+  metRepos(ALLEEN_SAMEN, () => {
+    const stand = app("stand");
+    app("verwerkGelezen")({ taken: null, agenda: null, mensen: [], werklijst: null, meldingen: null, gedeeld: [
+      { id: "Voorbeeld/samen", taken: regels("## Open", "", "- [ ] Dakgoot laten nakijken — 2026-12-10, eigen zeggen [due:: 2027-01-05] [cat:: Persoonlijk]"),
+        agenda: "" },
+      { id: "Voorbeeld/oud", taken: "- [ ] Van een repo die dit toestel niet meer leest [due:: 2027-01-05]", agenda: "" },
+    ] });
+    gelijk(stand.items.map((i) => [i.bron, i.pad, i.gedeeld]), [["taak", "Voorbeeld/samen:taken.md", "samen"]]);
+    gelijk([...stand.bronnen.keys()], ["Voorbeeld/samen:taken.md", "Voorbeeld/samen:agenda.md"]);
+    gelijk(stand.geladen, true);
+  });
+});
+
+test("verwerkGelezen: een gedeelde repo die niet lukte, valt weg en wordt gemeld", () => {
+  metRepos(TWEE, () => {
+    const stand = app("stand");
+    app("verwerkGelezen")({ taken: regels("## Open", ""), agenda: "", mensen: [], werklijst: null, meldingen: null,
+      gedeeld: [{ id: "Voorbeeld/samen", fout: "Geen toegang tot samen." }] });
+    gelijk([[...stand.bronnen.keys()], stand.onleesbaar.map((g) => g.fout)], [["taken.md", "agenda.md"], ["Geen toegang tot samen."]]);
+  });
+});
+
+testWacht("wijzigBestand: schrijft in de gedeelde repo, op haar tak", async () => {
+  app("zetKluizen")({ kluis: null, gedeeld: [{ eigenaar: "Voorbeeld", repo: "samen", tak: "hoofd" }] });
+  const gezien = [];
+  context.fetch = async (url, opties = {}) => {
+    gezien.push([opties.method || "GET", url, opties.body ? JSON.parse(opties.body).branch : null]);
+    if (!opties.method) return { ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({ content: Buffer.from("## Open\n", "utf8").toString("base64"), sha: "sha0" }) };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}) };
+  };
+  try {
+    await app("wijzigBestand")("Voorbeeld/samen:taken.md", "s", "Taak toegevoegd via de app", plus("- [ ] Iets"));
+    gelijk(gezien, [
+      ["GET", "https://api.github.com/repos/Voorbeeld/samen/contents/taken.md?ref=hoofd", null],
+      ["PUT", "https://api.github.com/repos/Voorbeeld/samen/contents/taken.md", "hoofd"],
+    ]);
+  } finally {
+    app("zetKluizen")(null);
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
+testWacht("leesAllesInEens: één aanvraag voor de eigen kluis en de gedeelde repo", async () => {
+  app("zetKluizen")(TWEE);
+  let vraag = "";
+  const blob = (text) => ({ text, isTruncated: false, isBinary: false });
+  context.fetch = async (url, opties) => {
+    vraag = JSON.parse(opties.body).query;
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
+      data: {
+        repository: { taken: blob("## Open\n"), agenda: blob(""), werklijst: null, meldingen: null, mensen: { entries: [] } },
+        g0: null,
+      },
+      errors: [{ path: ["g0"], message: "Could not resolve to a Repository" }],
+    }) };
+  };
+  try {
+    const gelezen = await app("leesAllesInEens")("s");
+    gelijk([vraag.includes('name: "kluis"'), vraag.includes('g0: repository(owner: "Voorbeeld", name: "samen")')], [true, true]);
+    gelijk([gelezen.taken, gelezen.gedeeld.map((g) => g.id), Boolean(gelezen.gedeeld[0].fout)], ["## Open\n", ["Voorbeeld/samen"], true],
+      "de gedeelde repo lukt niet, de eigen kluis wel");
+  } finally {
+    app("zetKluizen")(null);
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
+testWacht("leesAlles: zonder eigen kluis en zonder gedeelde repo die lukt, is de toegang geweigerd", async () => {
+  app("zetKluizen")(ALLEEN_SAMEN);
+  context.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null },
+    json: async () => ({ data: { g0: null }, errors: [{ path: ["g0"], message: "x" }] }) });
+  try {
+    let fout = null;
+    try { await app("leesAlles")("s"); } catch (f) { fout = f; }
+    gelijk([Boolean(fout), fout && fout.toegang], [true, true]);
+  } finally {
+    app("zetKluizen")(null);
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
+testWacht("zoekRepos: alleen privé-repo's waarin de sleutel mag schrijven", async () => {
+  const repo = (naam, extra) => ({ full_name: `Voorbeeld/${naam}`, name: naam, owner: { login: "Voorbeeld" }, default_branch: "main",
+    private: true, permissions: { push: true }, ...extra });
+  const inhoud = {
+    kluis: [{ name: "mensen", type: "dir" }, { name: "taken.md", type: "file" }],
+    samen: [{ name: "agenda.md", type: "file" }],
+    openbaar: [{ name: "agenda.md", type: "file" }],
+    lezen: [{ name: "agenda.md", type: "file" }],
+  };
+  const gevraagd = [];
+  context.fetch = async (url) => {
+    const ok = (lijf) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => lijf });
+    if (url.includes("/user/repos")) {
+      return ok([repo("kluis"), repo("samen"), repo("openbaar", { private: false }), repo("lezen", { permissions: { push: false } })]);
+    }
+    const naam = url.split("/repos/Voorbeeld/")[1].split("/")[0];
+    gevraagd.push(naam);
+    return ok(inhoud[naam]);
+  };
+  try {
+    gelijk(await app("zoekRepos")("s"), TWEE);
+    gelijk(gevraagd.sort(), ["kluis", "samen"], "openbare en alleen-lezen repo's worden niet eens bekeken");
+  } finally {
+    context.fetch = () => Promise.reject(new Error("Geen netwerk in de tests."));
+  }
+});
+
+test("leesRepoVeld: eigenaar/naam, ook als adres", () => {
+  gelijk(app("leesRepoVeld")("Voorbeeld/samen"), { eigenaar: "Voorbeeld", repo: "samen", tak: "main" });
+  gelijk(app("leesRepoVeld")("https://github.com/Voorbeeld/samen.git"), { eigenaar: "Voorbeeld", repo: "samen", tak: "main" });
+  gelijk(app("leesRepoVeld")("samen"), null);
 });
 
 // --- uitslag ---------------------------------------------------------------------------------

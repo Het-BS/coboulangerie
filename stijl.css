@@ -236,6 +236,7 @@ td.kol-datum.vandaag { color: var(--vandaag); font-weight: 600; }
 .badge.bns { --cat: var(--cat-bns); }
 .badge.persoonlijk { --cat: var(--cat-persoonlijk); }
 .badge.beloftes { --cat: var(--cat-beloftes); }
+.badge.badge-samen { --cat: var(--afspraak); }
 
 /* --- kalender ------------------------------------------------------------------------ */
 
@@ -539,6 +540,9 @@ div.nieuwformulier { display: flex; }
 .sleutel-info { font-size: 0.85rem; color: var(--zacht); margin: 0 0 6px; }
 .sleutel-info .knop-link { font-size: inherit; }
 .vervalformulier { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 0 0 10px; font-size: 0.9rem; }
+.reposformulier { display: grid; gap: 6px; max-width: 28rem; margin: 0 0 10px; font-size: 0.9rem; }
+.reposformulier input, .reposformulier textarea { font-size: 16px; font-family: inherit; }
+.reposformulier div { display: flex; gap: 8px; align-items: center; }
 
 /* De functies in het detailpaneel, elk dichtgeklapt: titel links, een korte
    stand rechts (het aantal notities, de datum, op wie je wacht). */

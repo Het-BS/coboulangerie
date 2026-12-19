@@ -14,7 +14,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-21f">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-22a">
 </head>
 <body>
   <header class="balk">
@@ -258,6 +258,8 @@
       <label for="nieuw-tekst">Wat moet er gebeuren</label>
       <textarea id="nieuw-tekst" rows="4" required
                 placeholder="Zoals je het zelf zou opschrijven. [[naam]] koppelt een persoon."></textarea>
+      <label for="nieuw-waar" hidden>Waar</label>
+      <select id="nieuw-waar" hidden></select>
       <label for="nieuw-categorie">Categorie</label>
       <select id="nieuw-categorie" required>
         <option value="" disabled selected>Kies…</option>
@@ -280,7 +282,7 @@
         <option value="kwartaal">Elk kwartaal</option>
         <option value="jaar">Elk jaar</option>
       </select>
-      <p class="zacht">Komt onderaan taken.md, met "eigen zeggen, via de app" en de datum van vandaag.</p>
+      <p class="zacht">Komt onderaan taken.md (in de gekozen repo), met "eigen zeggen, via de app" en de datum van vandaag.</p>
       <button type="submit" class="knop" id="nieuw-knop">Toevoegen</button>
     </form>
   </aside>
@@ -334,9 +336,11 @@
                 placeholder="Zoals: om 14u bij BNS in Mechelen, over de switchen"></textarea>
       <label for="afspraak-datum">Datum</label>
       <input id="afspraak-datum" type="date" required>
+      <label for="afspraak-waar" hidden>Waar</label>
+      <select id="afspraak-waar" hidden></select>
       <label for="afspraak-persoon">Met wie (niet verplicht)</label>
       <select id="afspraak-persoon"></select>
-      <p class="zacht">Komt onderaan "Wat eraan komt" in agenda.md, met "eigen zeggen, via de app" en de datum van vandaag. Kies je iemand, dan komt "met" en een link naar die persoon achter de tekst, zodat je bij een tik op de afspraak de voorbereiding ziet. Beloftes horen niet hier maar bij de persoon.</p>
+      <p class="zacht">Komt onderaan "Wat eraan komt" in agenda.md (in de gekozen repo), met "eigen zeggen, via de app" en de datum van vandaag. Kies je iemand, dan komt "met" en een link naar die persoon achter de tekst, zodat je bij een tik op de afspraak de voorbereiding ziet. Beloftes horen niet hier maar bij de persoon.</p>
       <button type="submit" class="knop" id="afspraak-knop">Toevoegen</button>
     </form>
   </aside>
@@ -374,9 +378,19 @@
       <button type="submit" class="knop">Bewaren</button>
       <button type="button" class="knop-link" id="verval-annuleer">Annuleren</button>
     </form>
+    <form id="reposformulier" class="reposformulier" hidden>
+      <label for="repos-eigen">Eigen kluis, met mensen/ (leeg als dit toestel er geen heeft)</label>
+      <input id="repos-eigen" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eigenaar/repo">
+      <label for="repos-gedeeld">Gedeelde repo's, één per regel</label>
+      <textarea id="repos-gedeeld" rows="2" autocapitalize="off" spellcheck="false" placeholder="eigenaar/repo"></textarea>
+      <div>
+        <button type="submit" class="knop">Bewaren</button>
+        <button type="button" class="knop-link" id="repos-annuleer">Annuleren</button>
+      </div>
+    </form>
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-21f"></script>
+  <script src="app.js?v=2026-12-22a"></script>
 </body>
 </html>

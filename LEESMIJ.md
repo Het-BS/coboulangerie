@@ -364,6 +364,39 @@ alleen code: de gegevens blijven in de kluis.
   wijkt voor de notch als je de app vanaf het beginscherm opent (Safari →
   Deel → Zet op beginscherm).
 
+## Meer dan één repo
+
+Een toestel kan naast de eigen kluis ook gedeelde repo's lezen, zoals een
+gedeelde agenda met iemand anders. Een toestel kan ook alleen een gedeelde
+repo lezen, zonder eigen kluis.
+
+- Welke repo's, zoekt de app zelf bij de sleutel: ze vraagt GitHub welke
+  repo's die mag lezen en beschrijven, en kijkt wat erin staat. Een repo met
+  `mensen/` en `taken.md` is de eigen kluis; een repo met `agenda.md` of
+  `taken.md` en zonder `mensen/` is een gedeelde repo. Alleen privé-repo's
+  tellen. De eerste eigen kluis telt; een tweede leest de app niet. Vindt ze
+  niets, of is er geen bereik, dan leest ze `Het-BS/Copain`, zoals vroeger.
+- Wat gevonden is, blijft op het toestel. Onderaan staat wat het leest, met
+  "Opnieuw zoeken" (als de sleutel er een repo bij kreeg) en "Zelf invullen"
+  (als zoeken ze niet vindt). Een nieuwe sleutel plakken zoekt opnieuw;
+  "Sleutel vergeten" wist ook dit.
+- Bij het openen leest één aanvraag alles: de eigen kluis en `taken.md` en
+  `agenda.md` van elke gedeelde repo. Een bestand dat er niet is, is leeg.
+  Lukt een gedeelde repo niet, dan zegt de app het bovenaan en toont ze de
+  rest; in de kopie op het toestel staat ze dan ook niet meer.
+- Taken en afspraken uit een gedeelde repo staan gewoon in de lijsten, de
+  kalender en op Vandaag, met "Samen" erbij. Afvinken, verplaatsen,
+  bewerken, verwijderen, notities en de wachtrij zonder bereik werken er net
+  zo, in die repo.
+- Iets nieuws: bij "+ Taak" en "+ Afspraak" staat "Waar" (de eigen kluis of
+  de gedeelde repo), en bij snel invoeren zet `#samen` het in de gedeelde
+  repo. Zonder eigen kluis komt alles in de gedeelde repo. Wat in een
+  gedeelde repo komt, blijft helemaal letterlijk: geen links naar `mensen/`
+  (die staan niet bij de ander), geen "Koppelen aan …", en geen melding in de
+  inbox van de eigen kluis.
+- Zonder eigen kluis zijn er geen tabblad BNS en geen knop Gedachte; zoeken
+  in `sessies/` en de terugblik slaan ze over.
+
 ## Sleutel
 
 Elk toestel krijgt een eigen fijnmazige GitHub-sleutel, zodat je er één kunt
@@ -371,7 +404,9 @@ intrekken zonder de andere te raken.
 
 1. GitHub → Settings → Developer settings → Personal access tokens →
    Fine-grained tokens → Generate new token.
-2. Repository access: alleen `Het-BS/Copain`.
+2. Repository access: alleen `Het-BS/Copain`, en de gedeelde repo als dat
+   toestel die ook leest. Een toestel van iemand anders krijgt alleen de
+   gedeelde repo.
 3. Permissions → Contents: *Read and write*, anders kan de app niet afvinken.
 4. Plak de sleutel één keer in de app. Hij wordt alleen op dat toestel
    bewaard, in de browser. "Sleutel vergeten op dit toestel" haalt hem weg.
