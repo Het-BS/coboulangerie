@@ -559,6 +559,24 @@ test("leesTwijfels: vaste vorm en gewone zinnen; weghalen en terugvinden", () =>
   gelijk(app("itemVanTwijfel")(t[0]), 0);
 });
 
+test("herhalende taken: volgende datum, afvinken en opnieuw, zetten met bewerken", () => {
+  const p = app("plusHerhaling");
+  gelijk([p("2026-12-18", "werkdag"), p("2026-01-31", "maand"), p("2026-11-30", "kwartaal"), p("2028-02-29", "jaar")],
+    ["2026-12-21", "2026-02-28", "2027-02-28", "2029-02-28"]);
+  gelijk(app("volgendeTermijn")("2026-12-01", "week"), "2026-12-22", "na vandaag (19/12)");
+  const blok = "- [ ] Back-ups nakijken — 2026-12-01, eigen zeggen, via de app [elke:: week] [cat:: BNS] [due:: 2026-12-15]";
+  const md = regels("## Open", "", blok, "");
+  const [item] = app("leesLijst")(md, "taak", new Set());
+  gelijk([item.tekst, item.elke], ["Back-ups nakijken", "week"]);
+  const r = app("vinkAfEnHerhaal")(md, item, "2026-12-19");
+  gelijk(r.tekst.split("\n").slice(2, 5), [
+    "- [x] Back-ups nakijken — 2026-12-01, eigen zeggen, via de app [elke:: week] ✅ 2026-12-19 [cat:: BNS] [due:: 2026-12-15]",
+    "- [ ] Back-ups nakijken — 2026-12-19, eigen zeggen, via de app [elke:: week] [cat:: BNS] [due:: 2026-12-22]", ""]);
+  const b = app("bewerkTaak")(regels("## Open", "", PRINTER, ""), PRINTER, 3, null, "", "2026-12-19 10:00", "Bewerkt: x", undefined, "maand");
+  gelijk(b.eersteRegel, PRINTER.replace("[cat::", "[elke:: maand] [cat::"));
+  gelijk(app("bewerkTaak")(b.tekst, b.eersteRegel, 3, null, "", "x", "Bewerkt: y", undefined, "").eersteRegel, PRINTER);
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

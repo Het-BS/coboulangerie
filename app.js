@@ -506,8 +506,54 @@ function vinkjeRegels(tekst, datum, velden) {
 
 // Een nieuwe taak komt onderaan de sectie "## Open": tekst, herkomst, eventueel
 // op wie je wacht, categorie en einddatum.
-function nieuweTaakRegels(tekst, categorie, termijn, datum, wacht = "") {
-  return vinkjeRegels(tekst, datum, [wacht && `[wacht:: ${wacht}]`, `[cat:: ${categorie}]`, `[due:: ${termijn}]`]);
+function nieuweTaakRegels(tekst, categorie, termijn, datum, wacht = "", elke = "") {
+  return vinkjeRegels(tekst, datum, [wacht && `[wacht:: ${wacht}]`, elke && `[elke:: ${elke}]`,
+    `[cat:: ${categorie}]`, `[due:: ${termijn}]`]);
+}
+
+// --- herhalende taken ------------------------------------------------------------------------
+//
+// [elke:: week] op een taak: vink je ze af, dan komt dezelfde taak er meteen
+// opnieuw bij, met de volgende einddatum, in dezelfde wijziging. Die datum is
+// de oude plus de herhaling, en zo vaak als nodig tot ze na vandaag ligt.
+
+const HERHALINGEN = ["dag", "werkdag", "week", "2 weken", "maand", "kwartaal", "jaar"];
+
+function plusHerhaling(tekst, elke) {
+  const d = vanISO(tekst);
+  const dag = d.getDate();
+  const maanden = (n) => {
+    const doel = new Date(d.getFullYear(), d.getMonth() + n, 1);
+    const laatste = new Date(doel.getFullYear(), doel.getMonth() + 1, 0).getDate();
+    return new Date(doel.getFullYear(), doel.getMonth(), Math.min(dag, laatste));
+  };
+  if (elke === "dag") d.setDate(dag + 1);
+  else if (elke === "werkdag") { do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6); }
+  else if (elke === "week") d.setDate(dag + 7);
+  else if (elke === "2 weken") d.setDate(dag + 14);
+  else if (elke === "maand") return iso(maanden(1));
+  else if (elke === "kwartaal") return iso(maanden(3));
+  else if (elke === "jaar") return iso(maanden(12));
+  else return null;
+  return iso(d);
+}
+
+function volgendeTermijn(termijn, elke) {
+  const vandaagISO = iso(vandaag());
+  let volgende = plusHerhaling(termijn || vandaagISO, elke);
+  for (let i = 0; volgende && volgende <= vandaagISO && i < 1000; i++) volgende = plusHerhaling(volgende, elke);
+  return volgende;
+}
+
+// Afvinken, en als de taak herhaalt, dezelfde taak opnieuw. De nieuwe krijgt
+// dezelfde tekst (vóór de herkomst), categorie, wacht en herhaling.
+function vinkAfEnHerhaal(markdown, item, datum) {
+  const af = vinkAf(markdown, item.eersteRegel, item.regelnummer, datum);
+  const volgende = item.elke && volgendeTermijn(item.termijn, item.elke);
+  if (!volgende) return af;
+  const nieuw = voegTaakToe(af.tekst, item.tekst.replace(/\s*✅ \d{4}-\d{2}-\d{2}/, ""), item.categorie, volgende, datum,
+    item.wacht || "", item.elke);
+  return { ...af, tekst: nieuw.tekst, volgende };
 }
 
 // Waar een nieuw vinkje in een sectie komt: na het blok van het laatste
@@ -581,7 +627,7 @@ function voegAfspraakToe(markdown, nieuw) {
 // kan [door:: ] veranderen (door: undefined laat het, "" haalt het weg).
 // Onderaan komt een notitie met de opmerking en wat er was, zodat er niets
 // verloren gaat. Zonder nieuwe tekst (null) blijven de regels zoals ze zijn.
-function bewerkTaak(markdown, eersteRegel, regelnummer, nieuweTekst, categorie, moment, notitie, door) {
+function bewerkTaak(markdown, eersteRegel, regelnummer, nieuweTekst, categorie, moment, notitie, door, elke) {
   if (nieuweTekst !== null && !nieuweTekst.trim()) throw new Error("De taak heeft een tekst nodig. Er is niets weggeschreven.");
   const regels = markdown.split("\n");
   const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
@@ -603,6 +649,21 @@ function bewerkTaak(markdown, eersteRegel, regelnummer, nieuweTekst, categorie, 
       let gezet = false;
       for (let i = begin; i < tot && !gezet; i++) {
         if (/\[due::/.test(regels[i])) { regels[i] = regels[i].replace(/\[due::/, `${veld} [due::`); gezet = true; }
+      }
+      if (!gezet) regels[tot - 1] = `${regels[tot - 1].replace(/\s+$/, "")} ${veld}`;
+    }
+  }
+  // [elke:: ] op een taak: undefined laat het, "" haalt het weg. Vlak voor [cat:: ].
+  if (elke !== undefined) {
+    for (let i = begin; i < tot; i++) {
+      const zonder = regels[i].replace(/ ?\[elke::[^\]]*\]/, "");
+      if (zonder !== regels[i]) { regels[i] = zonder; break; }
+    }
+    if (elke) {
+      const veld = `[elke:: ${elke}]`;
+      let gezet = false;
+      for (let i = begin; i < tot && !gezet; i++) {
+        if (/\[cat::/.test(regels[i])) { regels[i] = regels[i].replace(/\[cat::/, `${veld} [cat::`); gezet = true; }
       }
       if (!gezet) regels[tot - 1] = `${regels[tot - 1].replace(/\s+$/, "")} ${veld}`;
     }
@@ -743,14 +804,14 @@ function beantwoordVraag(markdown, eersteRegel, regelnummer, moment, antwoord, d
   return vinkAf(huidig.tekst, huidig.eersteRegel, huidig.regelnummer, datum, [/\[due::/]);
 }
 
-function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "") {
+function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "", elke = "") {
   const regels = markdown.split("\n");
   const kop = regels.findIndex((r) => /^## Open\s*$/.test(r));
   if (kop === -1) throw new Error("taken.md heeft geen sectie \"## Open\" meer. Er is niets weggeschreven.");
   let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
   if (einde === -1) einde = regels.length;
   while (einde > kop + 1 && regels[einde - 1].trim() === "") einde--;
-  const nieuw = nieuweTaakRegels(tekst, categorie, termijn, datum, wacht);
+  const nieuw = nieuweTaakRegels(tekst, categorie, termijn, datum, wacht, elke);
   const na = naLaatsteVinkje(regels, kop, einde);
   if (na !== -1) {
     regels.splice(na, 0, ...nieuw);
@@ -797,7 +858,8 @@ function leesLijst(markdown, bron, mensen) {
     const categorie = tekst.match(/\[cat::\s*([^\]]+?)\s*\]/);
     const door = tekst.match(/\[door::\s*([^\]]+?)\s*\]/);
     const wacht = tekst.match(/\[wacht::\s*([^\]]+?)\s*\]/);
-    tekst = tekst.replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, "").trim();
+    const elke = tekst.match(/\[elke::\s*([^\]]+?)\s*\]/);
+    tekst = tekst.replace(/\s*\[(due|cat|door|wacht|elke)::[^\]]*\]/g, "").trim();
 
     // De herkomst begint bij het eerste " — " dat gevolgd wordt door een datum.
     let herkomst = "";
@@ -842,6 +904,7 @@ function leesLijst(markdown, bron, mensen) {
       bestanden,
       door: door ? kaal(door[1]) : null,
       wacht: wachtOp,
+      elke: elke ? elke[1].toLowerCase() : null,
       bewogen,
       verplaatst,
       notities: item.notities,
@@ -865,7 +928,7 @@ function verplaatstTekst(n) {
 }
 
 function laatstBewogen(ruw, notities) {
-  const zonder = ruw.replace(/\[(due|cat|door|wacht)::[^\]]*\]/g, "").replace(/✅ \d{4}-\d{2}-\d{2}/g, "");
+  const zonder = ruw.replace(/\[(due|cat|door|wacht|elke)::[^\]]*\]/g, "").replace(/✅ \d{4}-\d{2}-\d{2}/g, "");
   const nu = iso(vandaag());
   const datums = [...zonder.matchAll(/\d{4}-\d{2}-\d{2}/g), ...notities.map((n) => [n.moment.slice(0, 10)])]
     .map((m) => m[0]).filter((d) => d <= nu && !Number.isNaN(vanISO(d).getTime()));
@@ -1029,7 +1092,7 @@ function werklijstItems(secties, mensen) {
     const ruw = delen.join(" ");
     const termijn = ruw.match(/\[due::\s*(\d{4}-\d{2}-\d{2})\s*\]/);
     if (!termijn) return;
-    const tekst = ruw.replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, "").trim();
+    const tekst = ruw.replace(/\s*\[(due|cat|door|wacht|elke)::[^\]]*\]/g, "").trim();
     items.push({
       bron: "bns", pad: "paesmans/bns-werklijst.md", sectie, af: false,
       tekst, onderwerp: onderwerpVan(tekst), herkomst: "", termijn: termijn[1],
@@ -1107,7 +1170,7 @@ function kaal(tekst) {
 }
 
 function opmaak(tekst) {
-  return ontsnap(tekst.replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, ""))
+  return ontsnap(tekst.replace(/\s*\[(due|cat|door|wacht|elke)::[^\]]*\]/g, ""))
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
     .replace(/\[\[([^\]]+)\]\]/g, (_, pad) => pad.split("/").pop())
     .replace(/`([^`]+)`/g, "<code>$1</code>")
@@ -1238,7 +1301,8 @@ function badge(categorie) {
 function wachtRegel(i) {
   const wie = i.wacht || (i.bron === "belofte" ? i.door : null);
   const stil = stilDagen(i);
-  const vaak = !i.af && i.verplaatst >= VAAK_VERPLAATST ? verplaatstTekst(i.verplaatst) : "";
+  const vaak = [!i.af && i.verplaatst >= VAAK_VERPLAATST ? verplaatstTekst(i.verplaatst) : "",
+    i.elke ? `elke ${i.elke}` : ""].filter(Boolean).join(" · ");
   return (wie ? `<div class="wachtregel">Wacht op ${ontsnap(wie)}</div>` : "") +
     (stil || vaak ? `<div class="stilregel">${[stil && stilTekst(stil), vaak].filter(Boolean).join(" · ")}</div>` : "");
 }
@@ -1611,7 +1675,8 @@ function openDetail(index) {
   el("detail").dataset.sleutel = sleutel;
   el("detail-cat").innerHTML = soortBadge(i);
   el("detail-titel").textContent = i.onderwerp;
-  el("detail-datum").textContent = i.termijn ? `${korteDatum(i.termijn)} (${relatief(i.termijn)})` : "—";
+  el("detail-datum").textContent = (i.termijn ? `${korteDatum(i.termijn)} (${relatief(i.termijn)})` : "—") +
+    (i.elke ? `, herhaalt elke ${i.elke}` : "");
   el("detail-persoon").textContent = i.personen.join(", ") || "—";
   const metBeweging = i.bron === "taak" || i.bron === "belofte";
   el("detail-bewogen-titel").hidden = el("detail-bewogen").hidden = !metBeweging;
@@ -1666,6 +1731,7 @@ function openDetail(index) {
   el("bewerk-tekst").value = i.tekst || "";
   el("bewerk-cat-blok").hidden = !isTaak;
   el("bewerk-categorie").value = CATEGORIEEN.includes(i.categorie) ? i.categorie : "";
+  el("bewerk-elke").value = HERHALINGEN.includes(i.elke) ? i.elke : "";
   el("bewerk-wie-blok").hidden = !isBelofte;
   const persoon = isBelofte ? stand.personen.get(i.bij) : null;
   el("bewerk-ander").textContent = `${persoon ? persoon.voornaam : i.door || "De ander"} beloofde het`;
@@ -2165,6 +2231,23 @@ async function afvinken(index) {
   const zonderCategorie = item.bron !== "taak";
   el("afvinken").disabled = true;
   meld("Bezig met afvinken…");
+  if (item.bron === "taak" && item.elke && HERHALINGEN.includes(item.elke)) {
+    try {
+      let resultaat;
+      const nieuw = await wijzigMetTerug(item.pad, sleutel, "Herhalende taak afgevinkt via de app", (tekst) => {
+        resultaat = vinkAfEnHerhaal(tekst, item, iso(vandaag()));
+        return resultaat.tekst;
+      });
+      vervangNa(item.pad, nieuw);
+      sluitDetail();
+      toon();
+      meldMetTerug(`Afgevinkt: ${item.onderwerp}. Ze komt terug op ${datumInZin(resultaat.volgende)}.`);
+    } catch (fout) {
+      el("afvinken").disabled = false;
+      meld(fout.message, true);
+    }
+    return;
+  }
   try {
     let resultaat;
     const bericht = AFVINK_BERICHT[item.bron];
@@ -2213,7 +2296,7 @@ async function draaiTerug() {
 const WACHTRIJ_OPSLAG = "overzicht.wachtrij";
 
 const WACHT_BEWERKINGEN = {
-  taak: (inhoud, a) => voegTaakToe(inhoud, a.tekst, a.categorie, a.termijn, a.datum, a.wacht).tekst,
+  taak: (inhoud, a) => voegTaakToe(inhoud, a.tekst, a.categorie, a.termijn, a.datum, a.wacht, a.elke || "").tekst,
   belofte: (inhoud, a) => voegBelofteToe(inhoud, a.regels),
   afspraak: (inhoud, a) => voegAfspraakToe(inhoud, a.regels),
   vraag: (inhoud, a) => voegVraagToe(inhoud, a.regels),
@@ -2674,12 +2757,15 @@ async function bewaarBewerking(index) {
   const p = belofte ? stand.personen.get(item.bij) : null;
   const doorNu = belofte && el("bewerk-wie").value === "ander" ? schoneNaam(p ? p.voornaam : item.door || "") : "";
   const doorAnders = belofte && Boolean(doorNu) !== Boolean(item.door);
-  if (!tekstAnders && !catAnders && !doorAnders) { meld("Er is niets veranderd. Er is niets weggeschreven.", true); return; }
+  const elkeNu = item.bron === "taak" ? el("bewerk-elke").value : "";
+  const elkeAnders = item.bron === "taak" && elkeNu !== (item.elke || "");
+  if (!tekstAnders && !catAnders && !doorAnders && !elkeAnders) { meld("Er is niets veranderd. Er is niets weggeschreven.", true); return; }
   const [eerste, ...verder] = opmerking.split(/\r?\n/).filter((r) => r.trim() !== "");
   const notitie = [`Bewerkt: ${eerste}`, ...verder,
     ...(tekstAnders ? [`Was: ${item.tekst}`] : []),
     ...(catAnders ? [`Categorie was: ${item.categorie || "geen"}`] : []),
-    ...(doorAnders ? [`Beloofd door was: ${item.door || "mij"}`] : [])].join("\n");
+    ...(doorAnders ? [`Beloofd door was: ${item.door || "mij"}`] : []),
+    ...(elkeAnders ? [`Herhaling was: ${item.elke ? `elke ${item.elke}` : "geen"}`] : [])].join("\n");
   el("bewerkknop").disabled = true;
   meld("Bezig met bewaren…");
   try {
@@ -2687,7 +2773,7 @@ async function bewaarBewerking(index) {
     const [bericht, klaar] = BEWERK_BERICHT[item.bron];
     const nieuw = await wijzigMetTerug(item.pad, sleutel, bericht, (inhoud) => {
       resultaat = bewerkTaak(inhoud, item.eersteRegel, item.regelnummer, tekstAnders ? tekst : null,
-        catAnders ? categorie : "", nu(), notitie, doorAnders ? doorNu : undefined);
+        catAnders ? categorie : "", nu(), notitie, doorAnders ? doorNu : undefined, elkeAnders ? elkeNu : undefined);
       return resultaat.tekst;
     });
     vervangNa(item.pad, nieuw);
@@ -3272,13 +3358,14 @@ function volledig({ tekst, categorie, termijn }) {
 }
 
 // Schrijft een nieuwe taak weg en geeft het onderwerp terug, of null als het niet lukte.
-async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht }) {
+async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht, elke = "" }) {
   const sleutel = leesSleutel();
   if (!sleutel || !volledig({ tekst, categorie, termijn })) return null;
   meld("Bezig met toevoegen…");
   try {
     const gekoppeld = koppelNamen(tekst);
-    const args = { tekst: gekoppeld.tekst, categorie, termijn, datum: iso(vandaag()), wacht: schoneNaam(wacht || "") };
+    const args = { tekst: gekoppeld.tekst, categorie, termijn, datum: iso(vandaag()), wacht: schoneNaam(wacht || ""),
+      elke: HERHALINGEN.includes(elke) ? elke : "" };
     const nieuw = await schrijfOfWacht(sleutel, { soort: "taak", pad: "taken.md", bericht: "Taak toegevoegd via de app",
       args, beschrijving: `nieuwe taak "${onderwerpVan(tekst)}"`, melding: "taak", moment: nu(), meldTekst: gekoppeld.tekst });
     if (nieuw === null) { meldWacht("de nieuwe taak"); return onderwerpVan(tekst); }
@@ -3301,6 +3388,7 @@ async function bewaarNieuweTaak() {
     categorie: el("nieuw-categorie").value,
     termijn: el("nieuw-termijn").value,
     wacht: el("nieuw-wacht").value,
+    elke: el("nieuw-elke").value,
   });
   el("nieuw-knop").disabled = false;
   if (!gelukt) return;
@@ -3800,7 +3888,7 @@ function regelsUitPatch(patch, soort, bestand = null) {
     .replace(/^\s*<!--\s*/, "").replace(/\s*-->\s*$/, "")
     .replace(/^\s*- \[[ xX]\]\s*/, "")
     .replace(/^\s*- Notitie [\d-]+(?: [\d:]+)?, via de app: ?/, "")
-    .replace(/\s*\[(due|cat|door|wacht)::[^\]]*\]/g, "")
+    .replace(/\s*\[(due|cat|door|wacht|elke)::[^\]]*\]/g, "")
     .trim());
   const uit = [];
   let vinkje = ""; // de eerste regel van het laatste vinkje erboven, ook als context

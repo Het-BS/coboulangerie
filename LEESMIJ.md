@@ -231,6 +231,13 @@ alleen code: de gegevens blijven in de kluis.
   als notitie "Antwoord: …" eronder, en de vraag wordt `- [x]` met
   `✅ JJJJ-MM-DD`. Bewerken, verwijderen en notities werken zoals bij een
   belofte; verplaatsen niet, want een vraag heeft geen datum.
+- Herhalende taken: `[elke:: week]` op een taak (ook `dag`, `werkdag`,
+  `2 weken`, `maand`, `kwartaal` of `jaar`), vlak voor `[cat:: ]`. Je zet het
+  bij "+ Taak" (Herhaalt) of met "Taak bewerken". Vink je zo'n taak af, dan
+  komt dezelfde taak er in dezelfde wijziging opnieuw bij: dezelfde tekst,
+  categorie, wacht en herhaling, met de volgende einddatum (de oude plus de
+  herhaling, tot ze na vandaag ligt) en de herkomst van vandaag. "Ongedaan
+  maken" zet beide terug.
 - Een notitie voor iemand nieuw: "+ Persoon" naast "+ Belofte", of
   "+ Notitie voor iemand nieuw" bovenaan het detailpaneel van een taak of
   afspraak. Volledige naam verplicht, bedrijf en rol niet. De app maakt

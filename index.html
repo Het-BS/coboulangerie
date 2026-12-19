@@ -13,7 +13,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-20s">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-20u">
 </head>
 <body>
   <header class="balk">
@@ -206,6 +206,17 @@
             <option>BNS</option>
             <option>Persoonlijk</option>
           </select>
+          <label for="bewerk-elke">Herhaalt</label>
+          <select id="bewerk-elke">
+            <option value="">Niet</option>
+            <option value="dag">Elke dag</option>
+            <option value="werkdag">Elke werkdag</option>
+            <option value="week">Elke week</option>
+            <option value="2 weken">Om de twee weken</option>
+            <option value="maand">Elke maand</option>
+            <option value="kwartaal">Elk kwartaal</option>
+            <option value="jaar">Elk jaar</option>
+          </select>
         </div>
         <div id="bewerk-wie-blok" class="nieuwformulier">
           <label for="bewerk-wie">Wie beloofde het</label>
@@ -253,6 +264,17 @@
       <input id="nieuw-termijn" type="date" required>
       <label for="nieuw-wacht">Wacht op (niet verplicht)</label>
       <input id="nieuw-wacht" list="namen" autocomplete="off" placeholder="Voornaam, als het bij een ander ligt">
+      <label for="nieuw-elke">Herhaalt (niet verplicht)</label>
+      <select id="nieuw-elke">
+        <option value="">Niet</option>
+        <option value="dag">Elke dag</option>
+        <option value="werkdag">Elke werkdag</option>
+        <option value="week">Elke week</option>
+        <option value="2 weken">Om de twee weken</option>
+        <option value="maand">Elke maand</option>
+        <option value="kwartaal">Elk kwartaal</option>
+        <option value="jaar">Elk jaar</option>
+      </select>
       <p class="zacht">Komt onderaan taken.md, met "eigen zeggen, via de app" en de datum van vandaag.</p>
       <button type="submit" class="knop" id="nieuw-knop">Toevoegen</button>
     </form>
@@ -344,6 +366,6 @@
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-20s"></script>
+  <script src="app.js?v=2026-12-20u"></script>
 </body>
 </html>
