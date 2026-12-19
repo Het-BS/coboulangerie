@@ -327,6 +327,24 @@ test("leesSnel: categorie, wacht en datum op het einde", () => {
   gelijk(app("leesSnel")("Iets 5/1").termijn, "2027-01-05");
 });
 
+test("leesSnelSoort: belofte, belofte van en afspraak", () => {
+  app("stand").personen = new Map([
+    ["jan-peeters", { titel: "Jan Peeters", voornaam: "Jan", aliassen: [] }],
+    ["tom-a", { titel: "Tom A", voornaam: "Tom", aliassen: [] }],
+    ["tom-b", { titel: "Tom B", voornaam: "Tom", aliassen: [] }],
+  ]);
+  const zonder = (t) => ({ soort: t.soort, vanAnder: t.vanAnder, tekst: t.tekst, termijn: t.termijn, bestand: t.bestand });
+  gelijk(zonder(app("leesSnelSoort")("belofte @Jan offerte sturen vr")),
+    { soort: "belofte", vanAnder: false, tekst: "offerte sturen", termijn: "2026-12-25", bestand: "jan-peeters" });
+  gelijk(zonder(app("leesSnelSoort")("Belofte van @Jan prijzen doorsturen")),
+    { soort: "belofte", vanAnder: true, tekst: "prijzen doorsturen", termijn: "", bestand: "jan-peeters" });
+  gelijk(zonder(app("leesSnelSoort")("afspraak om 10u ter plaatse @Jan op 21/12")),
+    { soort: "afspraak", vanAnder: false, tekst: "om 10u ter plaatse", termijn: "2026-12-21", bestand: "jan-peeters" });
+  gelijk(app("leesSnelSoort")("belofte @Tom iets").bestand, null, "twee keer Tom");
+  gelijk(app("leesSnelSoort")("belofte @Tom-B iets").bestand, "tom-b");
+  gelijk(app("leesSnelSoort")("beloftes nakijken #p morgen").soort, "taak");
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

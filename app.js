@@ -2086,16 +2086,21 @@ function toonWieBelooft() {
   el("belofte-ander").textContent = p ? `${p.voornaam} beloofde het` : "De ander beloofde het";
 }
 
-function openBelofte(bestand = "") {
+function openBelofte(bestand = "", vooraf = null) {
   sluitDetail();
   sluitNieuw();
   el("belofte-formulier").reset();
   el("belofte-persoon").value = stand.personen.has(bestand) ? bestand : "";
+  if (vooraf) {
+    el("belofte-tekst").value = vooraf.tekst || "";
+    el("belofte-wie").value = vooraf.vanAnder ? "ander" : "ik";
+    el("belofte-termijn").value = vooraf.termijn || "";
+  }
   toonWieBelooft();
   el("belofte-termijn").min = iso(vandaag());
   el("belofte").hidden = false;
   el("sluier").hidden = false;
-  el(bestand ? "belofte-tekst" : "belofte-persoon").focus();
+  el(!bestand ? "belofte-persoon" : "belofte-tekst").focus();
 }
 
 function sluitBelofte() {
@@ -2103,42 +2108,52 @@ function sluitBelofte() {
   verbergSluier();
 }
 
-async function bewaarBelofte() {
+// Schrijft een nieuwe belofte weg. Geeft true als het lukte.
+async function schrijfBelofte({ bestand, tekst, vanAnder, termijn }) {
   const sleutel = leesSleutel();
-  const bestand = el("belofte-persoon").value;
-  const tekst = el("belofte-tekst").value;
-  const vanAnder = el("belofte-wie").value === "ander";
-  const termijn = el("belofte-termijn").value;
   const p = stand.personen.get(bestand);
-  if (!sleutel || !p || !tekst.trim() || (termijn && !/^\d{4}-\d{2}-\d{2}$/.test(termijn))) return;
+  if (!sleutel || !p || !tekst.trim() || (termijn && !/^\d{4}-\d{2}-\d{2}$/.test(termijn))) return false;
   const regels = vinkjeRegels(tekst, iso(vandaag()),
     [vanAnder && `[door:: ${schoneNaam(p.voornaam)}]`, termijn && `[due:: ${termijn}]`]);
-  el("belofte-knop").disabled = true;
   meld("Bezig met bewaren…");
   try {
     const nieuw = await wijzigBestand(`mensen/${bestand}.md`, sleutel, "Belofte toegevoegd via de app",
       (inhoud) => voegBelofteToe(inhoud, regels));
-    stand.items = [...stand.items.filter((i) => !(i.bron === "belofte" && i.bij === bestand)),
-      ...leesBeloftes(nieuw, bestand, stand.mensen)];
-    sluitBelofte();
+    vervangBeloftes(bestand, nieuw);
     toon();
     meld(`Belofte bij ${p.titel} bewaard${vanAnder ? `, door ${p.voornaam}` : ", van jou"}.`);
+    return true;
   } catch (fout) {
     meld(fout.message, true);
-  } finally {
-    el("belofte-knop").disabled = false;
+    return false;
   }
+}
+
+async function bewaarBelofte() {
+  el("belofte-knop").disabled = true;
+  const gelukt = await schrijfBelofte({
+    bestand: el("belofte-persoon").value,
+    tekst: el("belofte-tekst").value,
+    vanAnder: el("belofte-wie").value === "ander",
+    termijn: el("belofte-termijn").value,
+  });
+  el("belofte-knop").disabled = false;
+  if (gelukt) sluitBelofte();
 }
 
 // --- een nieuwe afspraak --------------------------------------------------------------
 
-function openAfspraak(dag = "") {
+function openAfspraak(dag = "", vooraf = null) {
   sluitDetail();
   sluitNieuw();
   sluitBelofte();
   el("afspraak-formulier").reset();
   el("afspraak-datum").min = iso(vandaag());
   el("afspraak-datum").value = dag && dag >= iso(vandaag()) ? dag : "";
+  if (vooraf) {
+    el("afspraak-tekst").value = vooraf.tekst || "";
+    el("afspraak-persoon").value = vooraf.bestand || "";
+  }
   el("afspraak").hidden = false;
   el("sluier").hidden = false;
   el("afspraak-tekst").focus();
@@ -2157,30 +2172,37 @@ function afspraakTekst(tekst, bestand) {
   return `${tekst.replace(/\s+$/, "")} met [[${bestand}|${p.voornaam}]]`;
 }
 
-async function bewaarAfspraak() {
+// Schrijft een nieuwe afspraak weg. Geeft true als het lukte.
+async function schrijfAfspraak({ tekst, datum, bestand }) {
   const sleutel = leesSleutel();
-  const tekst = el("afspraak-tekst").value;
-  const datum = el("afspraak-datum").value;
-  const bestand = el("afspraak-persoon").value;
-  if (!sleutel || !tekst.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(datum)) return;
+  if (!sleutel || !tekst.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(datum)) return false;
   const regels = vinkjeRegels(afspraakTekst(tekst, bestand), iso(vandaag()), [`[due:: ${datum}]`]);
-  el("afspraak-knop").disabled = true;
   meld("Bezig met bewaren…");
   try {
     const nieuw = await wijzigBestand("agenda.md", sleutel, "Afspraak toegevoegd via de app",
       (inhoud) => voegAfspraakToe(inhoud, regels));
     vervangAfspraken(nieuw);
-    sluitAfspraak();
     stand.gekozenDag = datum;
     const d = vanISO(datum);
     stand.maand = new Date(d.getFullYear(), d.getMonth(), 1);
     toon();
     meld(`Afspraak op ${datumInZin(datum)} bewaard.`);
+    return true;
   } catch (fout) {
     meld(fout.message, true);
-  } finally {
-    el("afspraak-knop").disabled = false;
+    return false;
   }
+}
+
+async function bewaarAfspraak() {
+  el("afspraak-knop").disabled = true;
+  const gelukt = await schrijfAfspraak({
+    tekst: el("afspraak-tekst").value,
+    datum: el("afspraak-datum").value,
+    bestand: el("afspraak-persoon").value,
+  });
+  el("afspraak-knop").disabled = false;
+  if (gelukt) sluitAfspraak();
 }
 
 // --- een nieuwe taak ------------------------------------------------------------------
@@ -2321,11 +2343,57 @@ function leesSnel(regel) {
   return { tekst: woorden.join(" "), categorie, termijn, wacht };
 }
 
+// "belofte …", "belofte van …" of "afspraak …" vooraan maakt van de snelle
+// regel een belofte of een afspraak. @Naam is dan de persoon, niet op wie je
+// wacht; de datum op het einde is de einddatum of de dag van de afspraak.
+function leesSnelSoort(regel) {
+  const begin = regel.trim().match(/^(belofte\s+van|belofte|afspraak)(?:\s+|$)/i);
+  if (!begin) return { soort: "taak", ...leesSnel(regel) };
+  const t = leesSnel(regel.trim().slice(begin[0].length));
+  const soort = /^afspraak/i.test(begin[1]) ? "afspraak" : "belofte";
+  const persoon = t.wacht;
+  return {
+    soort,
+    vanAnder: /van$/i.test(begin[1]),
+    tekst: t.tekst,
+    termijn: t.termijn,
+    persoon,
+    bestand: persoon ? naamNaarBestand(persoon) : null,
+  };
+}
+
+function uitlegNaam(naam) {
+  if (naamNaarBestand(naam)) return "";
+  const zelfde = [...stand.personen.values()].filter((p) => plat(p.voornaam) === plat(naam));
+  return zelfde.length > 1 ? ` (meer mensen heten zo, schrijf bv. @${zelfde[0].titel.replace(/\s+/g, "-")})` : " (niet in mensen/)";
+}
+
+function toonSnelAnders(t) {
+  const p = t.bestand ? stand.personen.get(t.bestand) : null;
+  const datum = t.termijn ? `${korteDatum(t.termijn)} (${relatief(t.termijn)})` : "";
+  let kop;
+  let nodig;
+  if (t.soort === "belofte") {
+    const wie = p ? (t.vanAnder ? `van ${p.voornaam}` : `van jou aan ${p.voornaam}`)
+      : t.persoon ? `${ontsnap(t.persoon)}${ontsnap(uitlegNaam(t.persoon))}` : "<em>met wie?</em>";
+    kop = `Belofte · ${wie} · ${datum || "<em>geen einddatum</em>"}`;
+    nodig = !p ? "de persoon, met @Naam" : "";
+  } else {
+    const wie = p ? ` · met ${ontsnap(p.voornaam)}` : t.persoon ? ` · ${ontsnap(t.persoon)}${ontsnap(uitlegNaam(t.persoon))}` : "";
+    kop = `Afspraak · ${datum || "<em>geen datum</em>"}${wie}`;
+    nodig = !t.termijn ? "een datum op het einde, zoals morgen, vr of 21/12" : "";
+  }
+  return `<div class="soort">${kop}</div><div>${opmaak(t.tekst) || "<em>nog geen tekst</em>"}</div>` +
+    (nodig ? `<div class="zacht klein">Nog nodig: ${nodig}. Of druk op Enter voor het formulier.</div>` : "");
+}
+
 function toonSnel() {
   const regel = el("snelveld").value;
   const vak = el("snel-voorbeeld");
   vak.hidden = !regel.trim();
   if (!regel.trim()) return;
+  const soort = leesSnelSoort(regel);
+  if (soort.soort !== "taak") { vak.innerHTML = toonSnelAnders(soort); return; }
   const t = leesSnel(regel);
   const delen = [
     `Taak · ${t.categorie || "<em>geen categorie</em>"}`,
@@ -2381,11 +2449,25 @@ function kiesNaam(naam) {
 }
 
 async function bewaarSnel() {
-  const t = leesSnel(el("snelveld").value);
-  if (!t.tekst.trim()) return;
-  if (!volledig(t)) { openNieuw(t); return; }
-  el("snelknop").disabled = true;
-  const gelukt = await schrijfNieuweTaak(t);
+  const soort = leesSnelSoort(el("snelveld").value);
+  let gelukt;
+  if (soort.soort === "belofte") {
+    if (!soort.tekst.trim() && !soort.bestand) return;
+    if (!soort.bestand || !soort.tekst.trim()) { openBelofte(soort.bestand || "", soort); return; }
+    el("snelknop").disabled = true;
+    gelukt = await schrijfBelofte(soort);
+  } else if (soort.soort === "afspraak") {
+    if (!soort.tekst.trim()) return;
+    if (!soort.termijn) { openAfspraak("", soort); return; }
+    el("snelknop").disabled = true;
+    gelukt = await schrijfAfspraak({ tekst: soort.tekst, datum: soort.termijn, bestand: soort.bestand || "" });
+  } else {
+    const t = leesSnel(el("snelveld").value);
+    if (!t.tekst.trim()) return;
+    if (!volledig(t)) { openNieuw(t); return; }
+    el("snelknop").disabled = true;
+    gelukt = await schrijfNieuweTaak(t);
+  }
   el("snelknop").disabled = false;
   if (gelukt) { el("snelveld").value = ""; toonSnel(); toonSuggesties(); }
 }

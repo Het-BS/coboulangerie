@@ -57,6 +57,17 @@ alleen code: de gegevens blijven in de kluis.
   het weg. Ontbreekt de categorie of de einddatum, dan opent "+ Taak",
   ingevuld met wat er al was.
 
+  Begint de regel met `belofte`, `belofte van` of `afspraak`, dan wordt het
+  een belofte of een afspraak. `@Naam` is dan de persoon, de datum op het
+  einde de einddatum of de dag van de afspraak:
+  - `belofte @Jan offerte sturen vr`: jouw belofte aan Jan, tegen vrijdag.
+  - `belofte van @Jan prijzen doorsturen`: Jans belofte (`[door:: Jan]`),
+    zonder einddatum.
+  - `afspraak om 10u ter plaatse @Jan morgen`: een afspraak morgen, met
+    " met [[jan-…|Jan]]" achter de tekst.
+  Ontbreekt bij een belofte de persoon, of bij een afspraak de datum, dan opent
+  het formulier, ingevuld met wat er al was.
+
 - Verplaatsen, altijd met een opmerking: in het detailpaneel van een open
   taak, belofte of afspraak kies je een nieuwe datum en zeg je waarom. Zonder
   opmerking wordt er niet verplaatst. Boven het datumveld staan snelkeuzes,
