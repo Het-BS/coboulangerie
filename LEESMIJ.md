@@ -33,6 +33,12 @@ alleen code: de gegevens blijven in de kluis.
   Ze krijgt "ligt 3 weken stil" in de lijst en op Vandaag, en het detailpaneel
   toont wanneer ze laatst bewoog. Er wordt niets weggeschreven. De drempel is
   `STIL_NA` bovenaan `app.js`.
+- Vaak verplaatst: de app telt hoe vaak een taak, belofte of afspraak al
+  verplaatst werd, uit de notities "Verplaatst van … naar …" en uit
+  "Verplaatst naar", "Uitgesteld naar" of "Verlengd naar" in de tekst. Vanaf
+  drie keer staat "3 keer verplaatst" in de lijst en op Vandaag; het
+  detailpaneel toont het altijd, met de vraag of het anders moet. De drempel
+  is `VAAK_VERPLAATST` in `app.js`.
 - De open taken als lijst, te filteren op categorie (`[cat:: …]` in de taak)
   en op persoon (links naar `mensen/`). Een klik toont de volledige tekst en
   de herkomst.

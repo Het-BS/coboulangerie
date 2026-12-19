@@ -756,6 +756,7 @@ function leesLijst(markdown, bron, mensen) {
     // herkomst, een latere regel of een notitie. De einddatum en het ✅ tellen
     // niet, en een datum na vandaag ook niet.
     const bewogen = laatstBewogen(item.delen.join(" "), item.notities);
+    const verplaatst = telVerplaatsingen(item.delen.join(" "), item.notities);
 
     // Op wie je wacht, telt ook als persoon bij de taak, zodat ze in het
     // persoonfilter en in de voorbereiding op een afspraak met hem opduikt.
@@ -787,9 +788,25 @@ function leesLijst(markdown, bron, mensen) {
       door: door ? kaal(door[1]) : null,
       wacht: wachtOp,
       bewogen,
+      verplaatst,
       notities: item.notities,
     };
   });
+}
+
+// Hoe vaak een taak, belofte of afspraak al verplaatst werd: de notities
+// "Verplaatst van … naar …" uit de app, en in de tekst de regels die Claude of
+// hij zelf schreef: "Verplaatst naar", "Uitgesteld naar", "Verlengd naar".
+const VAAK_VERPLAATST = 3;
+
+function telVerplaatsingen(ruw, notities) {
+  const inTekst = (ruw.match(/\b(verplaatst|uitgesteld|verlengd) naar\b/gi) || []).length;
+  const inNotities = notities.filter((n) => /^Verplaatst van /.test(n.tekst)).length;
+  return inTekst + inNotities;
+}
+
+function verplaatstTekst(n) {
+  return n === 1 ? "één keer verplaatst" : `${n} keer verplaatst`;
 }
 
 function laatstBewogen(ruw, notities) {
@@ -1155,8 +1172,9 @@ function badge(categorie) {
 function wachtRegel(i) {
   const wie = i.wacht || (i.bron === "belofte" ? i.door : null);
   const stil = stilDagen(i);
+  const vaak = !i.af && i.verplaatst >= VAAK_VERPLAATST ? verplaatstTekst(i.verplaatst) : "";
   return (wie ? `<div class="wachtregel">Wacht op ${ontsnap(wie)}</div>` : "") +
-    (stil ? `<div class="stilregel">${stilTekst(stil)}</div>` : "");
+    (stil || vaak ? `<div class="stilregel">${[stil && stilTekst(stil), vaak].filter(Boolean).join(" · ")}</div>` : "");
 }
 
 function toonTabel() {
@@ -1440,8 +1458,9 @@ function vandaagRegel(i) {
     ? ` · <span class="${toestand(i.termijn)}">${korteDatum(i.termijn)}, ${relatief(i.termijn)}</span>`
     : "";
   const stil = stilDagen(i);
+  const vaak = !i.af && i.verplaatst >= VAAK_VERPLAATST;
   return `<li class="${stipSoort(i)}" data-item="${stand.items.indexOf(i)}">
-    <div class="soort">${soortInKalender(i)}${datum}${stil ? ` · <span class="stil">${stilTekst(stil)}</span>` : ""}</div>
+    <div class="soort">${soortInKalender(i)}${datum}${stil ? ` · <span class="stil">${stilTekst(stil)}</span>` : ""}${vaak ? ` · <span class="stil">${verplaatstTekst(i.verplaatst)}</span>` : ""}</div>
     <div>${ontsnap(i.onderwerp)}</div></li>`;
 }
 
@@ -1508,6 +1527,10 @@ function openDetail(index) {
   el("detail-bewogen").textContent = !i.bewogen ? "geen datum gevonden"
     : `${korteDatum(i.bewogen)} (${relatiefTerug(i.bewogen)})${stilDagen(i) ? `, ${stilTekst(stilDagen(i))}` : ""}`;
   el("detail-bewogen").classList.toggle("stil", stilDagen(i) > 0);
+  el("detail-verplaatst-titel").hidden = el("detail-verplaatst").hidden = !i.verplaatst;
+  el("detail-verplaatst").textContent = i.verplaatst ? verplaatstTekst(i.verplaatst) +
+    (i.verplaatst >= VAAK_VERPLAATST ? ". Anders aanpakken, aan iemand geven, of verwijderen?" : "") : "";
+  el("detail-verplaatst").classList.toggle("stil", i.verplaatst >= VAAK_VERPLAATST);
   el("detail-bron").textContent = `${i.pad}, ${i.regelnummer ? `regel ${i.regelnummer}` : kaal(i.sectie || "")}` +
     (i.bron === "bns" ? " — alleen lezen, bijwerken in Obsidian" : "");
   el("detail-tekst").innerHTML = opmaak(i.tekst);

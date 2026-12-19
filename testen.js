@@ -156,6 +156,16 @@ test("leesLijst: een commentaar in een blok is geen tekst", () => {
   gelijk(t.notities.length, 0);
 });
 
+test("telVerplaatsingen: notities uit de app en regels in de tekst", () => {
+  const [t] = app("leesLijst")(TAKEN, "taak", new Set());
+  gelijk(t.verplaatst, 1, "Verplaatst naar in de tekst");
+  const zin = app("verplaatsZin")("2026-12-21", "2026-12-28", "Ziek");
+  let r = app("verplaats")(TAKEN, LEVERANCIER, 5, "2026-12-28", "2026-12-19 10:00", zin);
+  r = app("verplaats")(r.tekst, r.eersteRegel, r.regelnummer, "2027-01-04", "2026-12-19 10:05", app("verplaatsZin")("2026-12-28", "2027-01-04", "Nog ziek"));
+  gelijk(app("leesLijst")(r.tekst, "taak", new Set())[0].verplaatst, 3);
+  gelijk(app("telVerplaatsingen")("Uitgesteld naar 17/12. Verlengd naar het einde", []), 2);
+});
+
 // --- taken -----------------------------------------------------------------------------------
 
 test("vinkAf en maakOngedaan: heen en terug", () => {
