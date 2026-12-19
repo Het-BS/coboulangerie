@@ -418,6 +418,18 @@ function nieuweTaakRegels(tekst, categorie, termijn, datum, wacht = "") {
   return vinkjeRegels(tekst, datum, [wacht && `[wacht:: ${wacht}]`, `[cat:: ${categorie}]`, `[due:: ${termijn}]`]);
 }
 
+// Waar een nieuw vinkje in een sectie komt: na het blok van het laatste
+// vinkje, zodat commentaren eronder (zoals "<!-- Op … weggehaald … -->")
+// onderaan blijven. -1 als er nog geen vinkje staat.
+function naLaatsteVinkje(regels, kop, einde) {
+  let laatste = -1;
+  for (let i = kop + 1; i < einde; i++) if (/^- \[/.test(regels[i])) laatste = i;
+  if (laatste === -1) return -1;
+  let na = laatste + 1;
+  while (na < einde && /^\s+\S/.test(regels[na])) na++;
+  return na;
+}
+
 // Een nieuwe belofte komt onderaan "## Afspraken" in de notitie van die
 // persoon. Beloofde de ander het, dan met [door:: Voornaam]. Een einddatum is
 // er alleen als hij er een gaf. Een leeg vinkje uit het sjabloon wordt
@@ -442,9 +454,14 @@ function voegBelofteToe(markdown, nieuw) {
     regels.splice(leeg, 1, ...nieuw);
     return regels.join("\n");
   }
-  const voor = einde === kop + 1 ? [""] : [];
-  const na = /^#/.test(regels[einde] || "") ? [""] : [];
-  regels.splice(einde, 0, ...voor, ...nieuw, ...na);
+  const na = naLaatsteVinkje(regels, kop, einde);
+  if (na !== -1) {
+    regels.splice(na, 0, ...nieuw);
+    return regels.join("\n");
+  }
+  const voor = [""];
+  const witNa = /^#/.test(regels[einde] || "") ? [""] : [];
+  regels.splice(einde, 0, ...voor, ...nieuw, ...witNa);
   return regels.join("\n");
 }
 
@@ -456,24 +473,23 @@ function voegAfspraakToe(markdown, nieuw) {
   if (kop === -1) throw new Error("agenda.md heeft geen \"## Wat eraan komt\" meer. Er is niets weggeschreven.");
   let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
   if (einde === -1) einde = regels.length;
-  let laatste = -1;
-  for (let i = kop + 1; i < einde; i++) if (/^- \[/.test(regels[i])) laatste = i;
-  if (laatste === -1) {
+  const na = naLaatsteVinkje(regels, kop, einde);
+  if (na === -1) {
     regels.splice(kop + 1, 0, "", ...nieuw);
     return regels.join("\n");
   }
-  let na = laatste + 1;
-  while (na < einde && /^\s+\S/.test(regels[na])) na++;
   regels.splice(na, 0, ...nieuw);
   return regels.join("\n");
 }
 
-// Een afspraak of belofte weghalen, alleen met een opmerking. Er gaat niets
+// Een taak, afspraak of belofte weghalen, alleen met een opmerking. Er gaat niets
 // verloren: het blok komt letterlijk in een commentaar, zoals de kluis dat
 // zelf doet ("<!-- Op … weggehaald … -->"), vlak onder de vinkjes van die
-// sectie ("## Wat eraan komt" in agenda.md, "## Afspraken" in mensen/) en
-// boven de oudere commentaren. Met de opmerking erbij, ook letterlijk.
+// sectie ("## Open" in taken.md, "## Wat eraan komt" in agenda.md,
+// "## Afspraken" in mensen/) en boven de oudere commentaren. Met de opmerking
+// erbij, ook letterlijk. Uit taken.md neemt `sessie` het mee.
 const VERWIJDER_KOP = {
+  taak: /^## Open\s*$/,
   afspraak: /^## Wat eraan komt\s*$/,
   belofte: /^## Afspraken\s*$/,
 };
@@ -523,7 +539,12 @@ function voegTaakToe(markdown, tekst, categorie, termijn, datum, wacht = "") {
   if (einde === -1) einde = regels.length;
   while (einde > kop + 1 && regels[einde - 1].trim() === "") einde--;
   const nieuw = nieuweTaakRegels(tekst, categorie, termijn, datum, wacht);
-  const witregel = einde === kop + 1 ? [""] : [];
+  const na = naLaatsteVinkje(regels, kop, einde);
+  if (na !== -1) {
+    regels.splice(na, 0, ...nieuw);
+    return { tekst: regels.join("\n"), regelnummer: na + 1 };
+  }
+  const witregel = [""];
   regels.splice(einde, 0, ...witregel, ...nieuw);
   return { tekst: regels.join("\n"), regelnummer: einde + witregel.length + 1 };
 }
@@ -1346,10 +1367,12 @@ function openDetail(index) {
     "met de oude en de nieuwe datum en je opmerking, letterlijk." +
     (i.bron === "afspraak" ? " Het uur in de tekst verandert niet; zet een nieuw uur in de opmerking." : "");
   el("verwijder-blok").hidden = !VERWIJDER_KOP[i.bron] || i.af;
-  el("verwijder-titel").textContent = i.bron === "belofte" ? "Belofte verwijderen" : "Afspraak verwijderen";
-  el("verwijder-uitleg").textContent = `${i.bron === "belofte" ? "De belofte" : "De afspraak"} gaat uit de lijst in ` +
-    `${i.pad}. Wat er stond komt er letterlijk in een commentaar onder, met je opmerking, zoals de kluis dat ` +
-    "zelf doet. Is ze gedaan, vink ze dan liever af.";
+  const naam = SOORT_NAAM[i.bron] || "";
+  el("verwijder-titel").textContent = `${naam[0] ? naam[0].toUpperCase() : ""}${naam.slice(1)} verwijderen`;
+  el("verwijder-uitleg").textContent = `De ${naam} gaat uit de lijst in ${i.pad}. Wat er stond komt er letterlijk ` +
+    "in een commentaar onder, met je opmerking, zoals de kluis dat zelf doet." +
+    (i.bron === "taak" ? " Bij sessie gaat het mee naar de sessienotitie." : "") +
+    " Is ze gedaan, vink ze dan liever af.";
   el("verwijder-blok").open = false;
   el("verwijder-reden").value = "";
   el("verwijderformulier").dataset.item = String(index);
@@ -1593,7 +1616,9 @@ async function bewaarVerplaatsing(index) {
   }
 }
 
-// --- een afspraak of belofte verwijderen ------------------------------------------------
+// --- een taak, afspraak of belofte verwijderen ------------------------------------------
+
+const SOORT_NAAM = { taak: "taak", afspraak: "afspraak", belofte: "belofte" };
 
 async function bewaarVerwijdering(index) {
   const item = stand.items[index];
@@ -1603,7 +1628,8 @@ async function bewaarVerwijdering(index) {
   el("verwijderknop").disabled = true;
   meld("Bezig met verwijderen…");
   try {
-    const bericht = item.bron === "belofte" ? "Belofte verwijderd via de app" : "Afspraak verwijderd via de app";
+    const naam = SOORT_NAAM[item.bron];
+    const bericht = `${naam[0].toUpperCase()}${naam.slice(1)} verwijderd via de app`;
     const nieuw = await wijzigBestand(item.pad, sleutel, bericht, (inhoud) =>
       verwijderVinkje(inhoud, item.eersteRegel, item.regelnummer, nu(), opmerking, VERWIJDER_KOP[item.bron]));
     vervangNa(item.pad, nieuw);

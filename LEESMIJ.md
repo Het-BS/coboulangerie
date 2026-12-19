@@ -94,16 +94,20 @@ alleen code: de gegevens blijven in de kluis.
   doorgaat: `- [ ]` wordt `- [x]`, met `✅ JJJJ-MM-DD` vlak voor `[due:: …]`.
   Ze verdwijnt uit de kalender en blijft in `agenda.md` staan tot Claude ze
   bij `nalopen` weghaalt. "Ongedaan maken" draait het terug.
-- Een afspraak of belofte verwijderen, alleen met een opmerking: onderaan
-  het detailpaneel, dichtgeklapt onder "Afspraak verwijderen" of "Belofte
-  verwijderen". Het blok gaat uit de lijst (in `agenda.md`, of onder
-  `## Afspraken` in de notitie van die persoon) en komt letterlijk in een
+- Een taak, afspraak of belofte verwijderen, alleen met een opmerking:
+  onderaan het detailpaneel, dichtgeklapt onder "Taak verwijderen",
+  "Afspraak verwijderen" of "Belofte verwijderen". Het blok gaat uit de lijst
+  (onder `## Open` in `taken.md`, in `agenda.md`, of onder `## Afspraken` in
+  de notitie van die persoon) en komt letterlijk in een
   commentaar, zoals de kluis dat zelf doet, vlak onder de vinkjes van die
   sectie en boven de oudere commentaren:
   `<!-- Op JJJJ-MM-DD UU:MM weggehaald, eigen zeggen, via de app: <opmerking>`,
   dan "Wat er stond:" en het blok, ingesprongen. Een `-->` in de tekst wordt
   met andere streepjes geschreven, anders sluit het commentaar te vroeg. Er
-  is geen "Ongedaan maken"; wat er stond, blijft in het commentaar.
+  is geen "Ongedaan maken"; wat er stond, blijft in het commentaar. Uit
+  `taken.md` neemt `sessie` het commentaar mee naar de sessienotitie. Een
+  nieuwe taak, afspraak of belofte komt na het laatste vinkje, boven zulke
+  commentaren.
 - Een notitie bij een afspraak, ook vanuit het detailpaneel. Ze komt
   letterlijk als ingesprongen regel onder de afspraak in `agenda.md`.
 - Een nieuwe belofte toevoegen met "+ Belofte", of vanuit de voorbereiding op
