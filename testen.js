@@ -520,6 +520,19 @@ test("koppelInBlok: in een bestaande afspraak, ook op een tweede regel", () => {
   gooit(() => app("koppelInBlok")(r.tekst, r.eersteRegel, 3, "Jannick", "jannick-hermans"), "staat niet meer zo");
 });
 
+test("voegMeldingToe: nieuw bestand, dan aanvullen onder Na te kijken", () => {
+  const regel = app("meldingRegel")("2026-12-19 10:15", "taak", "taken.md", "[[jan-peeters|Jan]] bellen over\n de offerte");
+  gelijk(regel, "- 2026-12-19 10:15 · taak · taken.md · Jan bellen over de offerte");
+  let md = app("voegMeldingToe")("", regel);
+  gelijk(md.startsWith("# Nieuw uit de app"), true);
+  gelijk(md.endsWith("## Na te kijken\n\n" + regel + "\n"), true);
+  md = app("voegMeldingToe")(md, "- tweede");
+  gelijk(md.endsWith(regel + "\n- tweede\n"), true);
+  // Staat er na "Na te kijken" nog een andere sectie, dan komt de regel ervoor.
+  const met = "# X\n\n## Na te kijken\n\n- een\n\n## Twijfels\n\n- iets\n";
+  gelijk(app("voegMeldingToe")(met, "- twee"), "# X\n\n## Na te kijken\n\n- een\n- twee\n\n## Twijfels\n\n- iets\n");
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

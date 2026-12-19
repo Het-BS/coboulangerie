@@ -2215,12 +2215,98 @@ function bewaarWachtrij(rij) {
   try { localStorage.setItem(WACHTRIJ_OPSLAG, JSON.stringify(rij)); return true; } catch { return false; }
 }
 
+// --- een melding in de inbox -----------------------------------------------------------------
+//
+// Wat nieuw binnenkomt via de app (taak, afspraak, belofte, vraag) krijgt ook
+// een regel in inbox/nieuw-uit-de-app.md. Claude kijkt die regels een of twee
+// keer per dag na met de skill `app-nakijken` in de kluis: namen koppelen,
+// twijfels noteren, en de regel weghalen. De melding is een bijzaak: lukt ze
+// niet, dan is wat je toevoegde toch bewaard.
+
+const MELDINGEN = "inbox/nieuw-uit-de-app.md";
+const MELDINGEN_KOP = `# Nieuw uit de app
+
+Wat via de app binnenkwam en nog nagekeken moet worden. Eén regel per nieuwe
+taak, afspraak, belofte of vraag: wanneer, wat, in welk bestand, en de tekst
+zoals ze weggeschreven werd. De skill \`app-nakijken\` koppelt de namen aan
+\`mensen/\`, noteert wat twijfel geeft, en haalt de regel dan weg.
+
+## Na te kijken
+`;
+
+function voegMeldingToe(markdown, regel) {
+  const tekst = markdown.trim() ? markdown : MELDINGEN_KOP;
+  const regels = tekst.replace(/\s*$/, "").split("\n");
+  const kop = regels.findIndex((r) => /^## Na te kijken\s*$/.test(r));
+  if (kop === -1) return `${regels.join("\n")}\n\n## Na te kijken\n\n${regel}\n`;
+  let einde = regels.findIndex((r, i) => i > kop && /^#{1,2} /.test(r));
+  if (einde === -1) einde = regels.length;
+  while (einde > kop + 1 && regels[einde - 1].trim() === "") einde--;
+  regels.splice(einde, 0, ...(einde === kop + 1 ? [""] : []), regel);
+  return `${regels.join("\n")}\n`;
+}
+
+function meldingRegel(moment, soort, pad, tekst) {
+  const kort = kaal(tekst.replace(/\s+/g, " ").trim());
+  return `- ${moment} · ${soort} · ${pad} · ${kort.length > 140 ? `${kort.slice(0, 137)}…` : kort}`;
+}
+
+// Leest het bestand, of begint het als het er nog niet is.
+async function wijzigOfMaak(pad, sleutel, bericht, wijzig) {
+  for (let poging = 0; poging < 2; poging++) {
+    const lees = await haal(`${apiUrl(pad)}?ref=${KLUIS.tak}`, { headers: koppen(sleutel), cache: "no-store" });
+    let inhoud = "";
+    let sha;
+    if (lees.ok) {
+      const bestand = await lees.json();
+      inhoud = vanBase64(bestand.content);
+      sha = bestand.sha;
+    } else if (lees.status !== 404) {
+      throw new Error(`${pad} kon niet gelezen worden (${lees.status}).`);
+    }
+    const nieuw = wijzig(inhoud);
+    const schrijf = await haal(apiUrl(pad), {
+      method: "PUT",
+      headers: koppen(sleutel),
+      body: JSON.stringify({ message: bericht, content: naarBase64(nieuw), ...(sha ? { sha } : {}), branch: KLUIS.tak }),
+    });
+    if (schrijf.ok) return nieuw;
+    if (schrijf.status === 409 || schrijf.status === 422) continue;
+    throw new Error(`GitHub weigerde het schrijven (${schrijf.status}).`);
+  }
+  throw new Error(`${pad} veranderde net. Probeer opnieuw.`);
+}
+
+function voerUit(sleutel, opdracht) {
+  if (opdracht.soort === "melding") {
+    return wijzigOfMaak(opdracht.pad, sleutel, opdracht.bericht, (inhoud) => voegMeldingToe(inhoud, opdracht.args.regel));
+  }
+  return wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
+    (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args));
+}
+
+function meldingOpdracht(opdracht) {
+  return { soort: "melding", pad: MELDINGEN, bericht: "Melding in de inbox via de app",
+    args: { regel: meldingRegel(opdracht.moment, opdracht.melding, opdracht.pad, opdracht.meldTekst) },
+    beschrijving: `melding in de inbox over ${opdracht.beschrijving}` };
+}
+
+// Na een nieuwe taak, afspraak, belofte of vraag: de melding. Zonder bereik
+// gaat ze in de wachtrij; een andere fout slaat ze over.
+async function meldInInbox(sleutel, opdracht) {
+  if (!opdracht.melding) return;
+  try {
+    await schrijfOfWacht(sleutel, meldingOpdracht(opdracht));
+  } catch { /* de melding is een bijzaak */ }
+}
+
 // Probeert te schrijven; zonder bereik gaat het in de wachtrij. Geeft de nieuwe
 // tekst van het bestand, of null als het in de wachtrij staat.
 async function schrijfOfWacht(sleutel, opdracht) {
   try {
-    return await wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
-      (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args));
+    const nieuw = await voerUit(sleutel, opdracht);
+    await meldInInbox(sleutel, opdracht);
+    return nieuw;
   } catch (fout) {
     if (!fout.netwerk) throw fout;
     const rij = leesWachtrij();
@@ -2245,11 +2331,11 @@ async function verwerkWachtrij() {
   try {
     for (const opdracht of open) {
       try {
-        const nieuw = await wijzigBestand(opdracht.pad, sleutel, opdracht.bericht,
-          (inhoud) => WACHT_BEWERKINGEN[opdracht.soort](inhoud, opdracht.args));
+        const nieuw = await voerUit(sleutel, opdracht);
         bewaarWachtrij(leesWachtrij().filter((o) => o.id !== opdracht.id));
-        if (stand.items.length) vervangNa(opdracht.pad, nieuw);
-        gelukt++;
+        if (stand.items.length && opdracht.soort !== "melding") vervangNa(opdracht.pad, nieuw);
+        if (opdracht.soort !== "melding") gelukt++;
+        await meldInInbox(sleutel, opdracht);
       } catch (fout) {
         if (fout.netwerk) break;
         bewaarWachtrij(leesWachtrij().map((o) => (o.id === opdracht.id ? { ...o, fout: fout.message } : o)));
@@ -2689,7 +2775,8 @@ async function schrijfBelofte({ bestand, tekst, vanAnder, termijn }) {
   meld("Bezig met bewaren…");
   try {
     const nieuw = await schrijfOfWacht(sleutel, { soort: "belofte", pad: `mensen/${bestand}.md`,
-      bericht: "Belofte toegevoegd via de app", args: { regels }, beschrijving: `belofte bij ${p.voornaam}` });
+      bericht: "Belofte toegevoegd via de app", args: { regels }, beschrijving: `belofte bij ${p.voornaam}`,
+      melding: vanAnder ? `belofte van ${p.voornaam}` : `belofte aan ${p.voornaam}`, moment: nu(), meldTekst: tekst });
     if (nieuw === null) { meldWacht("de belofte"); return true; }
     vervangBeloftes(bestand, nieuw);
     toon();
@@ -2750,7 +2837,8 @@ async function schrijfVraag({ bestand, tekst }) {
   meld("Bezig met bewaren…");
   try {
     const nieuw = await schrijfOfWacht(sleutel, { soort: "vraag", pad: `mensen/${bestand}.md`,
-      bericht: "Vraag toegevoegd via de app", args: { regels }, beschrijving: `vraag aan ${p.voornaam}` });
+      bericht: "Vraag toegevoegd via de app", args: { regels }, beschrijving: `vraag aan ${p.voornaam}`,
+      melding: `vraag aan ${p.voornaam}`, moment: nu(), meldTekst: tekst });
     if (nieuw === null) { meldWacht("de vraag"); return true; }
     vervangBeloftes(bestand, nieuw);
     meld(`Vraag aan ${p.voornaam} bewaard.`);
@@ -2904,7 +2992,8 @@ async function schrijfAfspraak({ tekst, datum, bestand }) {
   meld("Bezig met bewaren…");
   try {
     const nieuw = await schrijfOfWacht(sleutel, { soort: "afspraak", pad: "agenda.md",
-      bericht: "Afspraak toegevoegd via de app", args: { regels }, beschrijving: `afspraak op ${korteDatum(datum)}` });
+      bericht: "Afspraak toegevoegd via de app", args: { regels }, beschrijving: `afspraak op ${korteDatum(datum)}`,
+      melding: `afspraak op ${datum}`, moment: nu(), meldTekst: afspraakTekst(gekoppeld.tekst, bestand) });
     if (nieuw === null) { meldWacht("de afspraak"); return true; }
     vervangAfspraken(nieuw);
     stand.gekozenDag = datum;
@@ -2968,7 +3057,7 @@ async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht }) {
     const gekoppeld = koppelNamen(tekst);
     const args = { tekst: gekoppeld.tekst, categorie, termijn, datum: iso(vandaag()), wacht: schoneNaam(wacht || "") };
     const nieuw = await schrijfOfWacht(sleutel, { soort: "taak", pad: "taken.md", bericht: "Taak toegevoegd via de app",
-      args, beschrijving: `nieuwe taak "${onderwerpVan(tekst)}"` });
+      args, beschrijving: `nieuwe taak "${onderwerpVan(tekst)}"`, melding: "taak", moment: nu(), meldTekst: gekoppeld.tekst });
     if (nieuw === null) { meldWacht("de nieuwe taak"); return onderwerpVan(tekst); }
     vervangTaken(nieuw);
     const onderwerp = onderwerpVan(tekst.replace(/\s+/g, " ").trim()) +
@@ -3540,7 +3629,7 @@ async function openTerugblik() {
   const doel = el("terugblik-inhoud");
   doel.innerHTML = `<p class="zacht">Bezig met lezen…</p>`;
   try {
-    const commits = await leesWeek(leesSleutel());
+    const commits = (await leesWeek(leesSleutel())).filter((c) => !/^Melding in de inbox via de app/.test(c.bericht));
     stand.week = commits;
     const viaApp = commits.filter((c) => c.soort);
     const anders = commits.length - viaApp.length;

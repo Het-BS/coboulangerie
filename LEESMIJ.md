@@ -231,6 +231,14 @@ alleen code: de gegevens blijven in de kluis.
   als notitie "Antwoord: …" eronder, en de vraag wordt `- [x]` met
   `✅ JJJJ-MM-DD`. Bewerken, verwijderen en notities werken zoals bij een
   belofte; verplaatsen niet, want een vraag heeft geen datum.
+- Een melding in de inbox: elke nieuwe taak, afspraak, belofte of vraag uit
+  de app krijgt ook een regel onder `## Na te kijken` in
+  `inbox/nieuw-uit-de-app.md`: wanneer, wat, in welk bestand en de tekst. Het
+  bestand komt er vanzelf als het er nog niet is. Claude kijkt die regels een
+  of twee keer per dag na met de skill `app-nakijken` in de kluis: namen
+  koppelen, twijfels noteren, en de regel weghalen. Zonder bereik wacht de
+  melding mee; lukt ze om een andere reden niet, dan is wat je toevoegde toch
+  bewaard. De terugblik telt deze meldingen niet.
 - Namen koppelen aan `mensen/`: een naam die bij precies één notitie hoort
   (de volledige naam, een alias, of de voornaam als niemand anders hem heeft),
   met een hoofdletter en als los woord, wordt een link. "Jannick" wordt
