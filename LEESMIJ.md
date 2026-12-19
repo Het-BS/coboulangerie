@@ -95,7 +95,8 @@ alleen code: de gegevens blijven in de kluis.
   Een notitie bij een belofte kan ook in het detailpaneel, net als bij een
   taak: ze komt letterlijk als ingesprongen regel onder de belofte in de
   notitie van die persoon.
-  Een notitie bij een belofte bewerken kan ook: "Bewerken" naast haar datum.
+  Een notitie bewerken kan ook, bij een taak, belofte of afspraak: "Bewerken"
+  naast haar datum.
   De datum blijft, de nieuwe tekst komt letterlijk in haar plaats, en de oude
   op één regel eronder: `(Bewerkt JJJJ-MM-DD UU:MM. Was: …)`, met " / " waar
   een nieuwe regel stond. Na een tweede bewerking staan er twee zulke regels.

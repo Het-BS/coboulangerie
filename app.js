@@ -1521,8 +1521,9 @@ function openDetail(index) {
   el("wacht-weg").hidden = !i.wacht;
   el("wachtformulier").dataset.item = String(index);
   el("notitieknop").dataset.item = String(index);
-  // Notities bij een open belofte kun je bewerken; de oude tekst blijft eronder.
-  const notitiesBewerkbaar = i.bron === "belofte" && !i.af;
+  // Notities bij een open taak, belofte of afspraak kun je bewerken; de oude
+  // tekst blijft eronder.
+  const notitiesBewerkbaar = Boolean(NOTITIE_BEWERKT_BERICHT[i.bron]) && !i.af;
   el("notitielijst").dataset.item = String(index);
   el("notitielijst").innerHTML = (i.notities || []).map((n, k) => {
     const { tekst, geschiedenis } = notitieDelen(n.tekst);
@@ -1839,6 +1840,12 @@ async function bewaarVerwijdering(index) {
 
 // --- een notitie bewerken -----------------------------------------------------------------
 
+const NOTITIE_BEWERKT_BERICHT = {
+  taak: "Notitie bij een taak bewerkt via de app",
+  belofte: "Notitie bij een belofte bewerkt via de app",
+  afspraak: "Notitie bij een afspraak bewerkt via de app",
+};
+
 function toonNotitieBewerken(k) {
   const item = stand.items[Number(el("notitielijst").dataset.item)];
   const li = el("notitielijst").querySelector(`[data-notitie="${k}"]`);
@@ -1861,12 +1868,12 @@ async function bewaarNotitieBewerking(k, nieuweTekst, knop) {
   const index = Number(el("notitielijst").dataset.item);
   const item = stand.items[index];
   const sleutel = leesSleutel();
-  if (!item || item.bron !== "belofte" || item.af || !sleutel || !nieuweTekst.trim()) return;
+  if (!item || !NOTITIE_BEWERKT_BERICHT[item.bron] || item.af || !sleutel || !nieuweTekst.trim()) return;
   knop.disabled = true;
   meld("Bezig met bewaren…");
   try {
     let resultaat;
-    const nieuw = await wijzigBestand(item.pad, sleutel, "Notitie bij een belofte bewerkt via de app", (inhoud) => {
+    const nieuw = await wijzigBestand(item.pad, sleutel, NOTITIE_BEWERKT_BERICHT[item.bron], (inhoud) => {
       resultaat = bewerkNotitie(inhoud, item.eersteRegel, item.regelnummer, k, nieuweTekst, nu());
       return resultaat.tekst;
     });
