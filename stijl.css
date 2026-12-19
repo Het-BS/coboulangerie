@@ -507,3 +507,8 @@ footer { padding-top: 2rem; padding-bottom: 2rem; }
 .bewerk summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; padding: 6px 0; }
 /* Een groep velden binnen een formulier, onder elkaar zoals de rest. */
 div.nieuwformulier { display: flex; }
+
+/* Een notitie bewerken, in de lijst zelf. */
+.notitie-bewerk { margin-top: 6px; }
+.notitie-bewerk .knoppenrij { display: flex; gap: 12px; align-items: center; }
+.notitielijst .knop-link.klein { font-size: 0.75rem; }

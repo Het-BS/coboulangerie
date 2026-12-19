@@ -95,6 +95,10 @@ alleen code: de gegevens blijven in de kluis.
   Een notitie bij een belofte kan ook in het detailpaneel, net als bij een
   taak: ze komt letterlijk als ingesprongen regel onder de belofte in de
   notitie van die persoon.
+  Een notitie bij een belofte bewerken kan ook: "Bewerken" naast haar datum.
+  De datum blijft, de nieuwe tekst komt letterlijk in haar plaats, en de oude
+  op één regel eronder: `(Bewerkt JJJJ-MM-DD UU:MM. Was: …)`, met " / " waar
+  een nieuwe regel stond. Na een tweede bewerking staan er twee zulke regels.
 - Een nieuwe afspraak toevoegen met "+ Afspraak" in de kalender, op de
   gekozen dag: de tekst (met het uur als je het weet) en de datum zijn
   verplicht. Ze komt letterlijk in `agenda.md`, na de laatste afspraak onder

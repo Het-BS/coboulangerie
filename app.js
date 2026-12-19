@@ -360,6 +360,49 @@ function verplaatsZin(oud, nieuw, opmerking) {
   return [`${kop}: ${eerste}`, ...rest].join("\n");
 }
 
+// Een notitie die in de app bewerkt werd, houdt haar oude tekst bij in een
+// regel eronder: "(Bewerkt JJJJ-MM-DD UU:MM. Was: …)". Die regels horen bij de
+// geschiedenis, niet bij de tekst die je bewerkt.
+const BEWERKT = /^\(Bewerkt \d{4}-\d{2}-\d{2} \d{2}:\d{2}\. Was: .*\)$/;
+
+function notitieDelen(tekst) {
+  const regels = tekst.split("\n");
+  return {
+    tekst: regels.filter((r) => !BEWERKT.test(r)).join("\n"),
+    geschiedenis: regels.filter((r) => BEWERKT.test(r)),
+  };
+}
+
+// Bewerkt de zoveelste notitie (vanaf 0) onder een vinkje. De datum van de
+// notitie blijft; de nieuwe tekst komt letterlijk in haar plaats, en de oude
+// op één regel eronder, na eventuele eerdere bewerkingen. Lege regels vallen
+// weg, zoals bij een nieuwe notitie.
+function bewerkNotitie(markdown, eersteRegel, regelnummer, volgnummer, nieuweTekst, moment) {
+  const [eerste, ...rest] = nieuweTekst.split(/\r?\n/).filter((r) => r.trim() !== "");
+  if (!eerste) throw new Error("Een notitie heeft een tekst nodig. Er is niets weggeschreven.");
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  const plekken = [];
+  for (let i = begin + 1; i < einde; i++) if (NOTITIE.test(regels[i])) plekken.push(i);
+  const plek = plekken[volgnummer];
+  if (plek === undefined) throw new Error("Die notitie staat niet meer zo in het bestand. Vernieuw eerst.");
+  let tot = plek + 1;
+  while (tot < einde && !NOTITIE.test(regels[tot]) && /^\s{8,}\S/.test(regels[tot])) tot++;
+  const [, oudMoment, oudEerste] = regels[plek].match(NOTITIE);
+  const oud = notitieDelen([oudEerste, ...regels.slice(plek + 1, tot).map((r) => r.trim())].join("\n"));
+  if (oud.tekst.replace(/\s+/g, " ").trim() === nieuweTekst.replace(/\s+/g, " ").trim()) {
+    throw new Error("Er is niets veranderd. Er is niets weggeschreven.");
+  }
+  const nieuw = [
+    `      - Notitie ${oudMoment}, via de app: ${eerste}`,
+    ...rest.map((r) => `        ${r}`),
+    ...oud.geschiedenis.map((r) => `        ${r}`),
+    `        (Bewerkt ${moment}. Was: ${oud.tekst.split("\n").join(" / ")})`,
+  ];
+  regels.splice(plek, tot - plek, ...nieuw);
+  return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+}
+
 // "[wacht:: Tom]" op een taak: je wacht op die persoon. Vlak voor [cat:: …],
 // zoals het ✅ van afvinken. Staat er al een, dan wordt die vervangen; zonder
 // naam valt het veld weg. Aan de tekst van de taak verandert niets.
@@ -1478,8 +1521,17 @@ function openDetail(index) {
   el("wacht-weg").hidden = !i.wacht;
   el("wachtformulier").dataset.item = String(index);
   el("notitieknop").dataset.item = String(index);
-  el("notitielijst").innerHTML = (i.notities || []).map((n) =>
-    `<li><div class="soort">${ontsnap(n.moment)}</div><div>${opmaak(n.tekst).replace(/\n/g, "<br>")}</div></li>`).join("")
+  // Notities bij een open belofte kun je bewerken; de oude tekst blijft eronder.
+  const notitiesBewerkbaar = i.bron === "belofte" && !i.af;
+  el("notitielijst").dataset.item = String(index);
+  el("notitielijst").innerHTML = (i.notities || []).map((n, k) => {
+    const { tekst, geschiedenis } = notitieDelen(n.tekst);
+    const oud = geschiedenis.map((r) => `<div class="zacht klein">${opmaak(r)}</div>`).join("");
+    const knop = notitiesBewerkbaar
+      ? ` · <button type="button" class="knop-link klein" data-notitie-bewerk="${k}">Bewerken</button>` : "";
+    return `<li data-notitie="${k}"><div class="soort">${ontsnap(n.moment)}${knop}</div>
+      <div class="notitie-tekst">${opmaak(tekst).replace(/\n/g, "<br>")}</div>${oud}</li>`;
+  }).join("")
     || `<li class="leeg">Nog geen notities.</li>`;
   toonVoorbereiding(i);
   el("detail").hidden = false;
@@ -1782,6 +1834,49 @@ async function bewaarVerwijdering(index) {
     meld(fout.message, true);
   } finally {
     el("verwijderknop").disabled = false;
+  }
+}
+
+// --- een notitie bewerken -----------------------------------------------------------------
+
+function toonNotitieBewerken(k) {
+  const item = stand.items[Number(el("notitielijst").dataset.item)];
+  const li = el("notitielijst").querySelector(`[data-notitie="${k}"]`);
+  if (!item || !li || li.querySelector("form")) return;
+  const { tekst } = notitieDelen(item.notities[k].tekst);
+  const vak = document.createElement("form");
+  vak.className = "notitieformulier notitie-bewerk";
+  vak.dataset.notitie = String(k);
+  vak.innerHTML = `<textarea rows="3" required aria-label="Notitie bewerken"></textarea>
+    <div class="knoppenrij"><button type="submit" class="knop">Bewaren</button>
+    <button type="button" class="knop-link" data-notitie-annuleer>Annuleren</button></div>
+    <p class="zacht klein">De datum van de notitie blijft. De oude tekst komt letterlijk op een regel eronder.</p>`;
+  vak.querySelector("textarea").value = tekst;
+  li.querySelector(".notitie-tekst").hidden = true;
+  li.appendChild(vak);
+  vak.querySelector("textarea").focus();
+}
+
+async function bewaarNotitieBewerking(k, nieuweTekst, knop) {
+  const index = Number(el("notitielijst").dataset.item);
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  if (!item || item.bron !== "belofte" || item.af || !sleutel || !nieuweTekst.trim()) return;
+  knop.disabled = true;
+  meld("Bezig met bewaren…");
+  try {
+    let resultaat;
+    const nieuw = await wijzigBestand(item.pad, sleutel, "Notitie bij een belofte bewerkt via de app", (inhoud) => {
+      resultaat = bewerkNotitie(inhoud, item.eersteRegel, item.regelnummer, k, nieuweTekst, nu());
+      return resultaat.tekst;
+    });
+    vervangNa(item.pad, nieuw);
+    toon();
+    openDetail(zoekItem(item.pad, resultaat.regelnummer));
+    meld("Notitie bewerkt.");
+  } catch (fout) {
+    knop.disabled = false;
+    meld(fout.message, true);
   }
 }
 
@@ -2343,6 +2438,20 @@ el("belofte-formulier").addEventListener("submit", (g) => {
 el("verplaatsformulier").addEventListener("submit", (g) => {
   g.preventDefault();
   bewaarVerplaatsing(Number(el("verplaatsformulier").dataset.item));
+});
+el("notitielijst").addEventListener("click", (g) => {
+  const bewerk = g.target.closest("[data-notitie-bewerk]");
+  if (bewerk) { toonNotitieBewerken(Number(bewerk.dataset.notitieBewerk)); return; }
+  if (g.target.closest("[data-notitie-annuleer]")) {
+    const li = g.target.closest("li");
+    li.querySelector("form").remove();
+    li.querySelector(".notitie-tekst").hidden = false;
+  }
+});
+el("notitielijst").addEventListener("submit", (g) => {
+  g.preventDefault();
+  const vak = g.target.closest("form");
+  bewaarNotitieBewerking(Number(vak.dataset.notitie), vak.querySelector("textarea").value, vak.querySelector("[type=submit]"));
 });
 el("bewerkformulier").addEventListener("submit", (g) => {
   g.preventDefault();
