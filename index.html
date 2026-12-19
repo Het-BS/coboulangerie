@@ -14,7 +14,7 @@
   <link rel="icon" href="icoon.svg" type="image/svg+xml">
   <link rel="icon" href="icoon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icoon-180.png">
-  <link rel="stylesheet" href="stijl.css?v=2026-12-21a">
+  <link rel="stylesheet" href="stijl.css?v=2026-12-21b">
 </head>
 <body>
   <header class="balk">
@@ -42,11 +42,14 @@
       <form id="sleutelformulier">
         <input id="sleutelveld" type="password" autocomplete="off"
                placeholder="github_pat_…" required>
+        <label class="sleutel-vervalt">Vervalt op (niet verplicht, staat bij de sleutel op GitHub)
+          <input id="sleutel-vervalt" type="date"></label>
         <button type="submit" class="knop">Bewaren</button>
       </form>
     </section>
 
     <p id="melding" role="status"></p>
+    <div id="sleutel-waarschuwing" class="wachtrij" role="status" hidden></div>
     <div id="wachtrij" class="wachtrij" role="status" hidden></div>
 
     <form id="snelformulier" class="snel" hidden>
@@ -365,9 +368,15 @@
   <div id="sluier" class="sluier" hidden></div>
 
   <footer>
+    <p id="sleutel-info" class="sleutel-info" hidden></p>
+    <form id="vervalformulier" class="vervalformulier" hidden>
+      <label>De sleutel vervalt op <input id="vervalveld" type="date" required></label>
+      <button type="submit" class="knop">Bewaren</button>
+      <button type="button" class="knop-link" id="verval-annuleer">Annuleren</button>
+    </form>
     <button id="vergeten" type="button" class="knop-link" hidden>Sleutel vergeten op dit toestel</button>
   </footer>
 
-  <script src="app.js?v=2026-12-21a"></script>
+  <script src="app.js?v=2026-12-21b"></script>
 </body>
 </html>

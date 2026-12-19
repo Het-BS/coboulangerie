@@ -533,6 +533,12 @@ div.nieuwformulier { display: flex; }
 .wachtrij { font-size: 0.9rem; background: var(--vlak); border-left: 3px solid var(--vandaag); padding: 8px 10px; margin: 0 0 10px; border-radius: 4px; }
 .wachtrij .fout { color: var(--te-laat); margin-top: 4px; }
 .wachtrij .knop-link { font-size: inherit; }
+.wachtrij.dringend { border-left-color: var(--te-laat); }
+.sleutel-vervalt { display: block; margin: 8px 0; font-size: 0.9rem; color: var(--zacht); }
+.sleutel-vervalt input, .vervalformulier input { display: block; margin-top: 4px; font-size: 16px; }
+.sleutel-info { font-size: 0.85rem; color: var(--zacht); margin: 0 0 6px; }
+.sleutel-info .knop-link { font-size: inherit; }
+.vervalformulier { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 0 0 10px; font-size: 0.9rem; }
 
 /* De functies in het detailpaneel, elk dichtgeklapt: titel links, een korte
    stand rechts (het aantal notities, de datum, op wie je wacht). */

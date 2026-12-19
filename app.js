@@ -11,6 +11,9 @@ const KLUIS = {
 // De app heette eerst Overzicht. De namen in de opslag blijven, anders is de
 // sleutel op elk toestel weg.
 const SLEUTEL_OPSLAG = "overzicht.sleutel";
+// Wanneer de sleutel vervalt (JJJJ-MM-DD), zelf ingevuld of van GitHub.
+const VERVAL_OPSLAG = "overzicht.sleutel-vervalt";
+const VERVAL_WAARSCHUW = 7; // zoveel dagen vooraf waarschuwt de app
 // Een kopie van wat laatst gelezen werd, om zonder bereik te kunnen openen.
 const KOPIE_OPSLAG = "overzicht.kopie";
 
@@ -129,10 +132,74 @@ function bewaarSleutel(sleutel) {
 function vergeetSleutel() {
   try {
     localStorage.removeItem(SLEUTEL_OPSLAG);
+    localStorage.removeItem(VERVAL_OPSLAG);
     localStorage.removeItem(KOPIE_OPSLAG);
   } catch {
     // niets aan te doen
   }
+}
+
+// --- wanneer de sleutel vervalt -----------------------------------------
+
+function leesVervaldatum() {
+  try {
+    const datum = localStorage.getItem(VERVAL_OPSLAG) || "";
+    return /^\d{4}-\d{2}-\d{2}$/.test(datum) ? datum : "";
+  } catch {
+    return "";
+  }
+}
+
+function bewaarVervaldatum(datum) {
+  try {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datum || "")) localStorage.setItem(VERVAL_OPSLAG, datum);
+    else localStorage.removeItem(VERVAL_OPSLAG);
+  } catch { /* niets aan te doen */ }
+}
+
+// GitHub zet bij een fijnmazige sleutel de kop
+// "github-authentication-token-expiration: 2027-03-19 12:00:00 UTC" op elk
+// antwoord. Of een webpagina die mag lezen, hangt af van GitHub; lukt het,
+// dan vult de app de datum zelf in.
+function leesVervalKop(tekst) {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec((tekst || "").trim());
+  return m ? m[1] : "";
+}
+
+function merkVervaldatum(antwoord) {
+  try {
+    const datum = leesVervalKop(antwoord.headers.get("github-authentication-token-expiration"));
+    if (datum && datum !== leesVervaldatum()) bewaarVervaldatum(datum);
+  } catch { /* niets aan te doen */ }
+}
+
+// De waarschuwing bovenaan, of "" als het nog niet dringend is.
+function sleutelWaarschuwing(vervalt) {
+  if (!vervalt) return "";
+  const dagen = dagenTot(vervalt);
+  if (dagen > VERVAL_WAARSCHUW) return "";
+  const wanneer = `${korteDatum(vervalt)}`;
+  if (dagen < 0) return `De sleutel op dit toestel is vervallen op ${wanneer}.`;
+  if (dagen === 0) return `De sleutel op dit toestel vervalt vandaag.`;
+  if (dagen === 1) return `De sleutel op dit toestel vervalt morgen (${wanneer}).`;
+  return `De sleutel op dit toestel vervalt over ${dagen} dagen (${wanneer}).`;
+}
+
+function toonSleutelStand() {
+  const heeftSleutel = Boolean(leesSleutel());
+  const vervalt = heeftSleutel ? leesVervaldatum() : "";
+  const waarschuwing = heeftSleutel ? sleutelWaarschuwing(vervalt) : "";
+  const vak = el("sleutel-waarschuwing");
+  vak.hidden = !waarschuwing;
+  vak.classList.toggle("dringend", Boolean(waarschuwing) && dagenTot(vervalt) <= 1);
+  vak.innerHTML = waarschuwing ? `${ontsnap(waarschuwing)} Maak op GitHub een nieuwe aan (zie "Sleutel" in de LEESMIJ) en ` +
+    `<button type="button" class="knop-link" data-nieuwe-sleutel>plak ze hier</button>.` : "";
+  const info = el("sleutel-info");
+  info.hidden = !heeftSleutel;
+  info.innerHTML = !heeftSleutel ? "" : (vervalt
+    ? `De sleutel vervalt op ${ontsnap(korteDatum(vervalt))}. <button type="button" class="knop-link" data-verval-wijzig>Wijzigen</button>`
+    : `Wanneer de sleutel vervalt, weet de app niet. <button type="button" class="knop-link" data-verval-wijzig>Invullen</button>`) +
+    ` · <button type="button" class="knop-link" data-nieuwe-sleutel>Nieuwe sleutel plakken</button>`;
 }
 
 // --- kopie op dit toestel ------------------------------------------------
@@ -315,7 +382,9 @@ function koppen(sleutel) {
 // wachtrij ze herkent en ze niet verwart met een fout in de app.
 async function haal(url, opties) {
   try {
-    return await fetch(url, opties);
+    const antwoord = await fetch(url, opties);
+    merkVervaldatum(antwoord);
+    return antwoord;
   } catch {
     const fout = new Error("Geen verbinding met GitHub.");
     fout.netwerk = true;
@@ -2359,6 +2428,7 @@ async function laad() {
   el("gedachte-open").hidden = !heeftSleutel;
   el("zoek-open").hidden = !heeftSleutel;
   el("vergeten").hidden = !heeftSleutel;
+  toonSleutelStand();
   if (!heeftSleutel) {
     ["tegels", "snelformulier", "snel-namen", "snel-voorbeeld", "paneel-vandaag", "paneel-taken", "paneel-kalender", "paneel-bns", "paneel-zoeken"].forEach((id) => (el(id).hidden = true));
     meld("");
@@ -2369,10 +2439,12 @@ async function laad() {
   let gelezen;
   try {
     gelezen = await leesAlles(sleutel);
+    toonSleutelStand(); // GitHub kan net de vervaldatum meegegeven hebben
   } catch (fout) {
     // Zonder bereik, of als GitHub hapert: wat laatst gelezen werd. Niet bij
     // een geweigerde sleutel, want die kan net ingetrokken zijn.
     const kopie = fout.sleutel ? null : leesKopie();
+    toonSleutelStand();
     if (!kopie) { meld(fout.message, true); return; }
     try {
       verwerkGelezen(kopie.gelezen);
@@ -4262,9 +4334,31 @@ el("sleutelformulier").addEventListener("submit", (gebeurtenis) => {
     meld("Deze browser laat niet toe dat de sleutel bewaard wordt.", true);
     return;
   }
+  bewaarVervaldatum(el("sleutel-vervalt").value);
   el("sleutelveld").value = "";
+  el("sleutel-vervalt").value = "";
   laad();
 });
+
+// Een nieuwe sleutel plakken, zonder de oude eerst te vergeten: de kopie en
+// wat wacht, blijven staan.
+document.addEventListener("click", (g) => {
+  if (g.target.closest("[data-nieuwe-sleutel]")) {
+    el("sleutel").hidden = false;
+    el("sleutelveld").focus();
+  } else if (g.target.closest("[data-verval-wijzig]")) {
+    el("vervalveld").value = leesVervaldatum();
+    el("vervalformulier").hidden = false;
+    el("vervalveld").focus();
+  }
+});
+el("vervalformulier").addEventListener("submit", (g) => {
+  g.preventDefault();
+  bewaarVervaldatum(el("vervalveld").value);
+  el("vervalformulier").hidden = true;
+  toonSleutelStand();
+});
+el("verval-annuleer").addEventListener("click", () => { el("vervalformulier").hidden = true; });
 
 el("vernieuwen").addEventListener("click", laad);
 el("vergeten").addEventListener("click", () => {

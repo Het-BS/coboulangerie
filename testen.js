@@ -675,6 +675,40 @@ test("afvinken in de wachtrij: gewoon, en herhalend met de volgende", () => {
   gelijk(h.includes("[due:: 2026-12-30]"), true);
 });
 
+// --- wanneer de sleutel vervalt ------------------------------------------------------------
+
+test("sleutelWaarschuwing: vanaf een week vooraf, en daarna", () => {
+  const w = app("sleutelWaarschuwing");
+  gelijk([w(""), w("2026-12-27"), w("2026-12-26"), w("2026-12-20"), w("2026-12-19"), w("2026-12-01")], [
+    "", "", "De sleutel op dit toestel vervalt over 7 dagen (za 26/12).",
+    "De sleutel op dit toestel vervalt morgen (zo 20/12).", "De sleutel op dit toestel vervalt vandaag.",
+    "De sleutel op dit toestel is vervallen op di 1/12."]);
+});
+
+testWacht("vervaldatum: uit de kop van GitHub, zelf ingevuld, en weg met de sleutel", async () => {
+  gelijk([app("leesVervalKop")("2027-03-19 12:00:00 UTC"), app("leesVervalKop")(null), app("leesVervalKop")("onzin")], ["2027-03-19", "", ""]);
+  const opslag = new Map();
+  const oud = context.localStorage;
+  context.localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, String(v)), removeItem: (k) => opslag.delete(k) };
+  try {
+    app("bewaarVervaldatum")("2027-01-31");
+    gelijk(app("leesVervaldatum")(), "2027-01-31");
+    app("bewaarVervaldatum")("");
+    gelijk(app("leesVervaldatum")(), "", "leeg wist ze");
+    const kop = (waarde) => ({ get: (naam) => (naam === "github-authentication-token-expiration" ? waarde : null) });
+    context.fetch = async () => ({ ok: true, status: 200, headers: kop("2027-03-19 12:00:00 UTC") });
+    await app("haal")("https://api.github.com/x", {});
+    gelijk(app("leesVervaldatum")(), "2027-03-19", "de kop vult ze in");
+    context.fetch = async () => ({ ok: true, status: 200, headers: kop(null) });
+    await app("haal")("https://api.github.com/x", {});
+    gelijk(app("leesVervaldatum")(), "2027-03-19", "zonder kop blijft ze");
+    app("vergeetSleutel")();
+    gelijk(app("leesVervaldatum")(), "");
+  } finally {
+    context.localStorage = oud;
+  }
+});
+
 // --- de kopie om zonder bereik te openen ---------------------------------------------------
 
 test("bewaarKopie en leesKopie: wat gelezen werd, met het moment; vergeetSleutel wist het", () => {

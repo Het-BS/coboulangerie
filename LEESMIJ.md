@@ -349,6 +349,14 @@ intrekken zonder de andere te raken.
 3. Permissions → Contents: *Read and write*, anders kan de app niet afvinken.
 4. Plak de sleutel één keer in de app. Hij wordt alleen op dat toestel
    bewaard, in de browser. "Sleutel vergeten op dit toestel" haalt hem weg.
+5. Vul bij het plakken ook in wanneer hij vervalt (GitHub toont het bij de
+   sleutel). Een week vooraf staat er bovenaan een waarschuwing, met
+   "plak ze hier" voor de nieuwe. Onderaan de app staat de datum, met
+   "Wijzigen" (of "Invullen" voor een sleutel van vroeger) en "Nieuwe sleutel
+   plakken". Een nieuwe sleutel plakken houdt de kopie en wat wacht; alleen
+   "Sleutel vergeten" wist alles. Geeft GitHub de vervaldatum zelf mee in zijn
+   antwoorden en mag de browser die lezen, dan vult de app ze zelf in en wint
+   die van GitHub. De drempel is `VERVAL_WAARSCHUW` in `app.js`.
 
 ## Zo is hij gebouwd
 
