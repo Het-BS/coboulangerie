@@ -497,6 +497,29 @@ test("leesSnelSoort: vraag @Jan, de datum blijft in de vraag", () => {
   gelijk(app("leesSnelSoort")("Vraag aan @Jan iets").tekst, "iets");
 });
 
+test("koppelNamen: volledige naam, alias, unieke voornaam; niet in een link, niet dubbel", () => {
+  app("stand").personen = new Map([
+    ["jannick-hermans", { titel: "Jannick Hermans", voornaam: "Jannick", aliassen: [] }],
+    ["tom-a", { titel: "Tom Alfa", voornaam: "Tom", aliassen: [] }],
+    ["tom-b", { titel: "Tom Beta", voornaam: "Tom", aliassen: ["Tommy"] }],
+    ["eva-c", { titel: "Eva Cee", voornaam: "Eva", aliassen: [] }],
+  ]);
+  const k = (t) => app("koppelNamen")(t).tekst;
+  gelijk(k("Om 10u met Jannick en Tom in Hasselt"), "Om 10u met [[jannick-hermans|Jannick]] en Tom in Hasselt", "Tom komt twee keer voor");
+  gelijk(k("Overleg met Tom Beta en Tommy"), "Overleg met [[tom-b|Tom Beta]] en Tommy", "één keer per persoon");
+  gelijk(k("Jannick Hermans ter plaatse"), "[[jannick-hermans|Jannick Hermans]] ter plaatse");
+  gelijk(k("[[jannick-hermans|Jannick]] en Jannick"), "[[jannick-hermans|Jannick]] en Jannick", "al gelinkt");
+  gelijk(k("evaluatie en Evaline, geen Eva-mail"), "evaluatie en Evaline, geen Eva-mail", "geen deel van een woord");
+  gelijk(k("Gesprek met Eva."), "Gesprek met [[eva-c|Eva]].");
+});
+
+test("koppelInBlok: in een bestaande afspraak, ook op een tweede regel", () => {
+  const md = regels("## Wat eraan komt", "", "- [ ] Overleg in Hasselt, voormiddag, met", "      Jannick — 2026-12-17, eigen zeggen [due:: 2026-12-22]", "");
+  const r = app("koppelInBlok")(md, "- [ ] Overleg in Hasselt, voormiddag, met", 3, "Jannick", "jannick-hermans");
+  gelijk(r.tekst.split("\n")[3], "      [[jannick-hermans|Jannick]] — 2026-12-17, eigen zeggen [due:: 2026-12-22]");
+  gooit(() => app("koppelInBlok")(r.tekst, r.eersteRegel, 3, "Jannick", "jannick-hermans"), "staat niet meer zo");
+});
+
 // --- uitslag ---------------------------------------------------------------------------------
 
 for (const m of mislukt) console.log(m);

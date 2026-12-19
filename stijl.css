@@ -548,3 +548,4 @@ div.nieuwformulier { display: flex; }
 .vouw-stand { color: var(--zacht); font-weight: 400; font-size: 0.85rem; }
 .vouw.gevaar > summary { color: var(--te-laat); }
 .vouw[open] { padding-bottom: 12px; }
+.koppelen { margin-bottom: 8px; }

@@ -231,6 +231,17 @@ alleen code: de gegevens blijven in de kluis.
   als notitie "Antwoord: …" eronder, en de vraag wordt `- [x]` met
   `✅ JJJJ-MM-DD`. Bewerken, verwijderen en notities werken zoals bij een
   belofte; verplaatsen niet, want een vraag heeft geen datum.
+- Namen koppelen aan `mensen/`: een naam die bij precies één notitie hoort
+  (de volledige naam, een alias, of de voornaam als niemand anders hem heeft),
+  met een hoofdletter en als los woord, wordt een link. "Jannick" wordt
+  `[[jannick-hermans|Jannick]]`; wat je leest, verandert niet. Dat gebeurt
+  vanzelf bij een nieuwe taak of afspraak (het voorbeeld onder de snelle
+  regel zegt "koppelt Jannick"). Bij een bestaande taak of afspraak met zo'n
+  naam zonder link staat bovenaan het detailpaneel "Koppelen aan Jannick";
+  dat zet de link op de eerste plek waar de naam staat, met "Ongedaan maken".
+  Een voornaam die twee keer voorkomt, koppelt niet: schrijf dan de
+  volledige naam. Pas met een link toont de voorbereiding op een afspraak de
+  taken bij die persoon.
 - Voorbereiding op een afspraak: tik in de kalender op een afspraak die naar
   iemand in `mensen/` linkt. Je ziet de open vragen en beloftes bij die persoon (met
   "door …" als er `[door:: …]` bij staat), de open taken die naar hem of haar

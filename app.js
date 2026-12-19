@@ -1617,6 +1617,11 @@ function openDetail(index) {
   el("detail-herkomst").innerHTML = i.herkomst ? opmaak(i.herkomst) : "—";
   el("afvinken").hidden = !AFVINK_BERICHT[i.bron] || i.af;
   el("naar-agenda").hidden = i.bron !== "afspraak" || i.af || !i.termijn;
+  const losseNamen = (i.bron === "afspraak" || i.bron === "taak") && !i.af ? vindNamen(kaalBlok(i)) : [];
+  el("koppelen").hidden = !losseNamen.length;
+  el("koppelen").innerHTML = losseNamen.map((g) =>
+    `<button type="button" class="knop knop-tweede" data-koppel-naam="${ontsnap(g.naam)}" data-koppel-bestand="${ontsnap(g.bestand)}">Koppelen aan ${ontsnap(g.naam)}</button>`).join("");
+  el("koppelen").dataset.item = String(index);
   el("nabellen").hidden = i.bron !== "belofte" || i.af || !i.door;
   el("nabellen").dataset.item = String(index);
   el("nabellen").classList.toggle("dringend", Boolean(i.termijn) && dagenTot(i.termijn) < 0);
@@ -2708,6 +2713,33 @@ async function bewaarBelofte() {
   if (gelukt) sluitBelofte();
 }
 
+// De tekst van een item zoals ze in het bestand staat, zonder velden: om er
+// namen in te zoeken. De herkomst hoort erbij, want ook daar staan namen.
+function kaalBlok(i) {
+  return `${i.tekst} ${i.herkomst || ""}`;
+}
+
+async function bewaarKoppeling(index, naam, bestand) {
+  const item = stand.items[index];
+  const sleutel = leesSleutel();
+  if (!item || item.af || !sleutel) return;
+  meld("Bezig met koppelen…");
+  try {
+    let resultaat;
+    const soort = item.bron === "taak" ? "Taak" : "Afspraak";
+    const nieuw = await wijzigMetTerug(item.pad, sleutel, `${soort} gekoppeld aan ${naam} via de app`, (inhoud) => {
+      resultaat = koppelInBlok(inhoud, item.eersteRegel, item.regelnummer, naam, bestand);
+      return resultaat.tekst;
+    });
+    vervangNa(item.pad, nieuw);
+    toon();
+    openDetail(zoekItem(item.pad, resultaat.regelnummer));
+    meldMetTerug(`Gekoppeld aan ${naam}.`);
+  } catch (fout) {
+    meld(fout.message, true);
+  }
+}
+
 // --- vragen aan iemand ----------------------------------------------------------------------
 
 async function schrijfVraag({ bestand, tekst }) {
@@ -2775,6 +2807,88 @@ function sluitAfspraak() {
 
 // De tekst letterlijk. Kies je een persoon die er nog niet als link in staat,
 // dan komt " met [[bestand|Voornaam]]" erachter, zodat de voorbereiding werkt.
+// --- namen koppelen aan mensen/ ------------------------------------------------------------
+//
+// Een naam in de tekst die bij precies één notitie in mensen/ hoort, wordt een
+// link: "Jannick" wordt "[[jannick-hermans|Jannick]]". Wat je leest, verandert
+// niet. Telt: de volledige naam, een alias, of de voornaam als niemand anders in
+// mensen/ die heeft. Met een hoofdletter, als los woord, en niet in een link.
+
+function koppelKandidaten() {
+  const kandidaten = [];
+  const personen = [...stand.personen];
+  for (const [bestand, p] of personen) {
+    const namen = [p.titel, ...p.aliassen];
+    if (personen.filter(([, q]) => plat(q.voornaam) === plat(p.voornaam)).length === 1) namen.push(p.voornaam);
+    for (const naam of namen) {
+      if (naam && /^\p{Lu}/u.test(naam) && naam.length >= 3) kandidaten.push({ naam, bestand });
+    }
+  }
+  // Langste eerst, zodat "Jannick Hermans" voor "Jannick" gaat.
+  return kandidaten.sort((a, b) => b.naam.length - a.naam.length);
+}
+
+function naamPatroon(naam) {
+  const veilig = naam.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\d-])${veilig}(?![\\p{L}\\d-])`, "u");
+}
+
+// De stukken tekst buiten [[links]], met hun begin.
+function buitenLinks(tekst) {
+  const stukken = [];
+  let plek = 0;
+  for (const m of tekst.matchAll(/\[\[[^\]]*\]\]/g)) {
+    stukken.push([plek, tekst.slice(plek, m.index)]);
+    plek = m.index + m[0].length;
+  }
+  stukken.push([plek, tekst.slice(plek)]);
+  return stukken;
+}
+
+// Welke personen in de tekst staan zonder link: [{ naam, bestand, plek }].
+function vindNamen(tekst) {
+  const gevonden = [];
+  for (const k of koppelKandidaten()) {
+    if (gevonden.some((g) => g.bestand === k.bestand) || linktNaar(tekst, k.bestand)) continue;
+    for (const [begin, stuk] of buitenLinks(tekst)) {
+      const m = stuk.match(naamPatroon(k.naam));
+      if (!m) continue;
+      const plek = begin + m.index;
+      if (gevonden.some((g) => plek < g.plek + g.naam.length && g.plek < plek + k.naam.length)) continue;
+      gevonden.push({ ...k, plek });
+      break;
+    }
+  }
+  return gevonden.sort((a, b) => a.plek - b.plek);
+}
+
+function koppelNamen(tekst) {
+  const gevonden = vindNamen(tekst);
+  let uit = tekst;
+  for (const g of [...gevonden].reverse()) {
+    uit = `${uit.slice(0, g.plek)}[[${g.bestand}|${g.naam}]]${uit.slice(g.plek + g.naam.length)}`;
+  }
+  return { tekst: uit, gekoppeld: gevonden };
+}
+
+// Koppelt in een bestaand blok de eerste keer dat de naam als los woord buiten
+// een link staat, in de tekst vóór de notities.
+function koppelInBlok(markdown, eersteRegel, regelnummer, naam, bestand) {
+  const regels = markdown.split("\n");
+  const [begin, einde] = zoekBlok(regels, eersteRegel, regelnummer);
+  const tot = eindeTaaktekst(regels, begin, einde);
+  for (let i = begin; i < tot; i++) {
+    for (const [start, stuk] of buitenLinks(regels[i])) {
+      const m = stuk.match(naamPatroon(naam));
+      if (!m) continue;
+      const plek = start + m.index;
+      regels[i] = `${regels[i].slice(0, plek)}[[${bestand}|${naam}]]${regels[i].slice(plek + naam.length)}`;
+      return { tekst: regels.join("\n"), eersteRegel: regels[begin], regelnummer: begin + 1 };
+    }
+  }
+  throw new Error(`"${naam}" staat niet meer zo in de afspraak. Vernieuw eerst.`);
+}
+
 function afspraakTekst(tekst, bestand) {
   const p = stand.personen.get(bestand);
   if (!p || linktNaar(tekst, bestand)) return tekst;
@@ -2785,7 +2899,8 @@ function afspraakTekst(tekst, bestand) {
 async function schrijfAfspraak({ tekst, datum, bestand }) {
   const sleutel = leesSleutel();
   if (!sleutel || !tekst.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(datum)) return false;
-  const regels = vinkjeRegels(afspraakTekst(tekst, bestand), iso(vandaag()), [`[due:: ${datum}]`]);
+  const gekoppeld = koppelNamen(tekst);
+  const regels = vinkjeRegels(afspraakTekst(gekoppeld.tekst, bestand), iso(vandaag()), [`[due:: ${datum}]`]);
   meld("Bezig met bewaren…");
   try {
     const nieuw = await schrijfOfWacht(sleutel, { soort: "afspraak", pad: "agenda.md",
@@ -2796,7 +2911,8 @@ async function schrijfAfspraak({ tekst, datum, bestand }) {
     const d = vanISO(datum);
     stand.maand = new Date(d.getFullYear(), d.getMonth(), 1);
     toon();
-    meld(`Afspraak op ${datumInZin(datum)} bewaard.`);
+    const namen = gekoppeld.gekoppeld.map((g) => g.naam);
+    meld(`Afspraak op ${datumInZin(datum)} bewaard${namen.length ? `, gekoppeld aan ${namen.join(" en ")}` : ""}.`);
     return true;
   } catch (fout) {
     meld(fout.message, true);
@@ -2849,12 +2965,14 @@ async function schrijfNieuweTaak({ tekst, categorie, termijn, wacht }) {
   if (!sleutel || !volledig({ tekst, categorie, termijn })) return null;
   meld("Bezig met toevoegen…");
   try {
-    const args = { tekst, categorie, termijn, datum: iso(vandaag()), wacht: schoneNaam(wacht || "") };
+    const gekoppeld = koppelNamen(tekst);
+    const args = { tekst: gekoppeld.tekst, categorie, termijn, datum: iso(vandaag()), wacht: schoneNaam(wacht || "") };
     const nieuw = await schrijfOfWacht(sleutel, { soort: "taak", pad: "taken.md", bericht: "Taak toegevoegd via de app",
       args, beschrijving: `nieuwe taak "${onderwerpVan(tekst)}"` });
     if (nieuw === null) { meldWacht("de nieuwe taak"); return onderwerpVan(tekst); }
     vervangTaken(nieuw);
-    const onderwerp = onderwerpVan(tekst.replace(/\s+/g, " ").trim());
+    const onderwerp = onderwerpVan(tekst.replace(/\s+/g, " ").trim()) +
+      (gekoppeld.gekoppeld.length ? `, gekoppeld aan ${gekoppeld.gekoppeld.map((g) => g.naam).join(" en ")}` : "");
     toon();
     meld(`Toegevoegd: ${onderwerp}.`);
     return onderwerp;
@@ -2999,7 +3117,8 @@ function toonSnelAnders(t) {
     nodig = !p ? "de persoon, met @Naam" : "";
   } else {
     const wie = p ? ` · met ${ontsnap(p.voornaam)}` : t.persoon ? ` · ${ontsnap(t.persoon)}${ontsnap(uitlegNaam(t.persoon))}` : "";
-    kop = `Afspraak · ${datum || "<em>geen datum</em>"}${wie}`;
+    const namen = vindNamen(t.tekst).filter((g) => g.bestand !== t.bestand).map((g) => g.naam);
+    kop = `Afspraak · ${datum || "<em>geen datum</em>"}${wie}${namen.length ? ` · koppelt ${ontsnap(namen.join(", "))}` : ""}`;
     nodig = !t.termijn ? "een datum op het einde, zoals morgen, vr of 21/12" : "";
   }
   return `<div class="soort">${kop}</div><div>${opmaak(t.tekst) || "<em>nog geen tekst</em>"}</div>` +
@@ -3025,6 +3144,8 @@ function toonSnel() {
       : " (niet in mensen/)";
     delen.push(`wacht op ${ontsnap(t.wacht)}${ontsnap(uitleg)}`);
   }
+  const teKoppelen = vindNamen(t.tekst).map((g) => g.naam);
+  if (teKoppelen.length) delen.push(`koppelt ${ontsnap(teKoppelen.join(", "))}`);
   const nodig = [!t.categorie && "#paesmans, #bns of #persoonlijk", !t.termijn && "een datum op het einde, zoals morgen, vr of 21/12"]
     .filter(Boolean);
   vak.innerHTML = `<div class="soort">${delen.join(" · ")}</div><div>${opmaak(t.tekst) || "<em>nog geen tekst</em>"}</div>` +
@@ -3332,6 +3453,7 @@ const TERUGBLIK_SOORTEN = [
   ["toegevoegd", "Toegevoegd", /toegevoegd via de app$/],
   ["verplaatst", "Verplaatst", /verplaatst via de app$/],
   ["bewerkt", "Bewerkt", /bewerkt via de app$/],
+  ["gekoppeld", "Gekoppeld aan een persoon", /gekoppeld aan .* via de app$/],
   ["verwijderd", "Verwijderd", /verwijderd via de app$/],
   ["notitie", "Notities", /^Notitie bij een .* via de app$/],
   ["wacht", "Wachten op een ander", /wacht (niet meer|op een ander), via de app$/],
@@ -3610,6 +3732,10 @@ el("voorbereiding").addEventListener("submit", async (g) => {
   veld.value = "";
   // De afspraak opnieuw openen, zodat de nieuwe vraag in de voorbereiding staat.
   if (afspraak) openDetail(stand.items.findIndex((i) => i.pad === afspraak.pad && i.eersteRegel === afspraak.eersteRegel));
+});
+el("koppelen").addEventListener("click", (g) => {
+  const knop = g.target.closest("[data-koppel-naam]");
+  if (knop) bewaarKoppeling(Number(el("koppelen").dataset.item), knop.dataset.koppelNaam, knop.dataset.koppelBestand);
 });
 el("nabellen").addEventListener("click", () => nabellen(Number(el("nabellen").dataset.item)));
 el("naar-agenda").addEventListener("click", () => afspraakNaarAgenda(Number(el("naar-agenda").dataset.item)));
